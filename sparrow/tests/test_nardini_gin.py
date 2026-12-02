@@ -402,7 +402,7 @@ def test_assignment_rejects_wrong_width():
         assign_gin_clusters(np.zeros((2, 36)))
 
 
-@pytest.mark.parametrize("backend", ["kappa", "iwd"])
+@pytest.mark.parametrize("backend", ["kappa", "iwd", "nardini_exact", "iwd_exact"])
 def test_assignment_rejects_non_nardini_backend(backend):
     """The bundled centroids live in NARDINI omega/kappa space and nothing else.
 

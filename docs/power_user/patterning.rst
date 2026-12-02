@@ -23,6 +23,7 @@ The functions
    sparrow.properties.patterning.delta
    sparrow.properties.patterning.patterning_percentile
    sparrow.properties.patterning.iwd
+   sparrow.properties.patterning.iwd_zscore
    sparrow.properties.patterning.iwd_charged_weighted
    sparrow.properties.patterning.bivariate_iwd_charged_weighted
    sparrow.properties.patterning.scd
@@ -50,12 +51,14 @@ Inverse-weighted distance -- plain, and weighted by the local net charge:
    from sparrow.properties.patterning import (
        bivariate_iwd_charged_weighted,
        iwd,
+       iwd_zscore,
        iwd_charged_weighted,
    )
 
    sequences = ["MEEEKKKKSSSTTTDDD", "MEKEKEKEKSSSTTTDDD"]
 
    acidic = iwd(sequences, ["D", "E"])
+   acidic_z = iwd_zscore(sequences, ["D", "E"])  # exact permutation moments
    negative = iwd_charged_weighted(sequences, "-")
    mixing = bivariate_iwd_charged_weighted(sequences)
 

@@ -543,6 +543,8 @@ def nardini_vectors(
           against the maximally-segregated sequence and bounded 0-1.
         * ``'iwd'`` - sparrow's inverse-weighted distance, which measures
           clustering and ignores ``blob_size``.
+        * ``'nardini_exact'`` and ``'iwd_exact'`` use the corresponding
+          raw statistic and exact permutation moments without sampling.
 
         Only the patterning block changes; the compositional block is identical
         across backends.

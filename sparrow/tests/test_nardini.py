@@ -392,7 +392,7 @@ def test_nine_type_grouping_runs():
 def test_backend_registry():
     from sparrow.nardini import PATTERNING_BACKENDS
 
-    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd"}
+    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd", "nardini_exact", "iwd_exact"}
 
 
 @pytest.mark.parametrize(
@@ -1131,3 +1131,29 @@ def test_background_quality_warning_can_be_silenced_as_a_group():
         build_background({"only": SMARCC2_LIKE})
 
     assert not caught
+
+
+@pytest.mark.parametrize("backend", ["nardini", "iwd"])
+@pytest.mark.parametrize("sequence,width", [("KKEAAS", 2), ("KKEAA", 3), ("KKEAA", 5), ("KK", 2)])
+def test_exact_null_matches_every_arrangement(backend, sequence, width):
+    from itertools import permutations
+
+    options = dict(blob_size=width, min_fraction=0)
+    exact = backend + "_exact"
+    z, details = patterning_zscores(sequence, backend=exact, num_scrambles=0, return_details=True, **options)
+    population = np.array(
+        [patterning_values("".join(word), backend=backend, **options) for word in sorted(set(permutations(sequence)))]
+    )
+    active = details["evaluated"]
+    mean, variance = population.mean(axis=0), population.var(axis=0)
+    np.testing.assert_allclose(details["null_mean"][active], mean[active], atol=1e-14)
+    np.testing.assert_allclose(details["null_var"][active], variance[active], atol=1e-14)
+    np.testing.assert_array_equal(details["raw"], patterning_values(sequence, backend=backend, **options))
+    expected = np.zeros_like(z)
+    variable = active & (variance > 1e-20) & (details["raw"] != 0)
+    expected[variable] = (details["raw"][variable] - mean[variable]) / np.sqrt(variance[variable])
+    np.testing.assert_allclose(z, expected, atol=1e-12)
+    assert details["scramble_values"] is None
+    result = nardini_vectors({"seq": sequence}, backend=exact, seed=7, **options)
+    assert result.backend == exact
+    np.testing.assert_array_equal(result.patterning_zscores[0], z)

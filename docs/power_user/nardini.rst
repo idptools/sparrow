@@ -258,7 +258,7 @@ Choosing a patterning backend
 -----------------------------
 
 "How non-randomly are these residues arranged?" can be quantified in more than
-one way, and sparrow offers three. The ``backend`` argument selects between them.
+one way. The ``backend`` argument selects between them.
 **It affects only the 36 patterning features** -- the 54 compositional features
 are computed identically regardless.
 
@@ -288,6 +288,13 @@ are computed identically regardless.
      - Unbounded; **ignores** ``blob_size`` entirely, since it has no window.
      - You care about clustering at any lengthscale rather than within a fixed
        window.
+
+Use ``backend="nardini_exact"`` or ``backend="iwd_exact"`` to standardize the
+same raw statistic by its fixed-composition permutation population mean and
+variance. These backends skip sampling and gamma fitting. Seed and scramble
+count do not affect their scores. Exact NARDINI uses Sparrow's complete
+windows, and its cost increases with window width. Use the default backend
+for the published GIN references. Moments alone do not give percentile ranks.
 
 .. code-block:: python
 

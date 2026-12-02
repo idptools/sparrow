@@ -50,6 +50,7 @@ from numpy.typing import NDArray
 
 from sparrow.data import amino_acids
 from sparrow.properties import encoding, profiles
+from sparrow.properties._permutation import iwd_moments
 from sparrow.properties.composition import Batch, as_counts
 from sparrow.properties.windows import window_sums
 from sparrow.sparrow_exceptions import PatterningException, SparrowException
@@ -70,6 +71,7 @@ __all__ = [
     "CHARGE_IWD_WINDOW",
     "iwd_from_masks",
     "iwd",
+    "iwd_zscore",
     "iwd_charged_weighted",
     "bivariate_iwd_charged_weighted",
     "scd",
@@ -740,6 +742,31 @@ def iwd(
     result = np.zeros(len(batch), dtype=np.float64)
     for indices, codes in batch.by_length():
         result[indices] = iwd_from_masks(member[codes])
+    return result
+
+
+def iwd_zscore(
+    sequences: str | Sequence[str] | encoding.EncodedBatch,
+    target_residues: Sequence[str],
+) -> NDArray[np.float64]:
+    """Ordinary IWD standardized by exact fixed-composition permutation moments.
+
+    Each null is uniform over placements of the same number of target residues
+    in a sequence of the same length. A point-mass null returns zero.
+    """
+    batch = encoding.encode_batch(sequences)
+    member = encoding.residue_membership(target_residues)
+    result = np.zeros(len(batch), dtype=np.float64)
+    for indices, codes in batch.by_length():
+        length = codes.shape[1]
+        if length < 3:
+            continue
+        masks = member[codes]
+        counts = masks.sum(axis=1)
+        variable = (counts >= 2) & (counts < length)
+        if variable.any():
+            mean, variance = iwd_moments(length, counts[variable])
+            result[indices[variable]] = (iwd_from_masks(masks[variable]) - mean) / np.sqrt(variance)
     return result
 
 

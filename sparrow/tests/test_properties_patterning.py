@@ -471,3 +471,24 @@ def test_shd_names_every_residue_missing_from_its_scale():
 
 def test_shd_takes_any_alphabet_its_scale_covers():
     assert patterning.shd("0101", {"0": 0.0, "1": 1.0})[0] > 0
+
+
+def test_iwd_zscore_matches_exhaustive_permutations():
+    from itertools import combinations
+
+    for length in range(3, 9):
+        for marked in range(2, length):
+            positions = list(combinations(range(length), marked))
+            sequences = ["".join("K" if i in sites else "A" for i in range(length)) for sites in positions]
+            raw = np.array([(2 / marked) * sum(1 / (j - i) for i, j in combinations(sites, 2)) for sites in positions])
+            expected = (raw - raw.mean()) / raw.std()
+            np.testing.assert_allclose(patterning.iwd_zscore(sequences, "KR"), expected, atol=1e-12)
+
+
+def test_iwd_zscore_point_masses_and_mixed_lengths():
+    from sparrow.properties import iwd_zscore
+
+    scores = iwd_zscore(["", "K", "AK", "KK", "KKRR", "AAAA", "KKAAA"], "KR")
+    np.testing.assert_array_equal(scores[:-1], 0.0)
+    assert scores[-1] > 0
+    assert scores[-1] == iwd_zscore("KKAAA", "KR")[0]

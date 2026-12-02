@@ -82,6 +82,7 @@ cannot drift apart.
 import numpy as np
 from scipy import stats
 
+from sparrow.properties._permutation import iwd_moments, window_moments
 from sparrow.nardini.groups import (
     DEFAULT_TYPESET,
     resolve_typeset,
@@ -125,6 +126,8 @@ DEFAULT_BACKEND = "nardini"
 PATTERNING_BACKENDS = {
     "nardini": "published NARDINI omega/kappa window asymmetry (required for GIN)",
     "kappa": "sparrow generalized kappa (kappa_x), normalized and bounded 0-1",
+    "nardini_exact": "NARDINI asymmetry with exact permutation moments",
+    "iwd_exact": "ordinary IWD with exact permutation moments",
     "iwd": "sparrow inverse-weighted distance (window-size independent)",
 }
 
@@ -565,7 +568,7 @@ def patterning_values(
     >>> len(values)
     36
     """
-    backend = resolve_backend(backend)
+    backend = resolve_backend(backend).removesuffix("_exact")
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
 
     observed = _encode_arrangement(sequence, labels, backend)[None, :]
@@ -657,6 +660,42 @@ def _fit_gamma_moments(column):
     return fitted_mean, fitted_var
 
 
+def _scramble_values(arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed):
+    """Score permutation samples for the historical gamma fit."""
+    n_features = len(pairs)
+    # build the null distribution from scrambles, in memory-bounded blocks
+    rng = np.random.default_rng(seed)
+    scramble_values = np.zeros((num_scrambles, n_features), dtype=np.float64)
+
+    # Permuting into a preallocated C-ordered buffer, rather than letting
+    # rng.permuted allocate: it returns an F-contiguous array when handed a
+    # broadcast view, and downstream row-wise cumsums and FFTs are both slower
+    # and - for the FFT - not bit-reproducible across row counts on a
+    # non-C-contiguous input.
+    scramble_buffer = np.empty((_SCRAMBLE_BLOCK, arrangement.size), dtype=arrangement.dtype)
+
+    done = 0
+    while done < num_scrambles:
+        block = min(_SCRAMBLE_BLOCK, num_scrambles - done)
+
+        # rng.permuted shuffles each row independently by Fisher-Yates, which is
+        # O(n) per row and allocates once. The previous approach - argsort of a
+        # block of uniform randoms - was O(n log n) and allocated two large
+        # temporaries, and was the single largest cost here.
+        permuted = rng.permuted(
+            np.broadcast_to(arrangement, (block, arrangement.size)),
+            axis=1,
+            out=scramble_buffer[:block],
+        )
+
+        scramble_values[done : done + block] = _score_arrangements(
+            permuted, groups, fractions, pairs, evaluated, backend, blob_size
+        )
+        done += block
+
+    return scramble_values
+
+
 def patterning_zscores(
     sequence,
     num_scrambles=DEFAULT_NUM_SCRAMBLES,
@@ -669,9 +708,8 @@ def patterning_zscores(
 ):
     """Compute patterning z-scores for one sequence.
 
-    The null distribution is built by scrambling the sequence ``num_scrambles``
-    times, so it is specific to this sequence's composition and length. No
-    external background is needed or used.
+    The default fits a scramble sample. The exact backends use population
+    moments for the same fixed composition and ignore seed and scramble count.
 
     Parameters
     ----------
@@ -709,8 +747,8 @@ def patterning_zscores(
         ``(zscores, details)`` where ``details`` is a dict with keys:
 
         * ``'raw'`` : raw asymmetries for the real sequence
-        * ``'scramble_values'`` : ``(num_scrambles, n_features)`` null values
-        * ``'null_mean'`` / ``'null_var'`` : fitted gamma mean/variance per
+        * ``'scramble_values'`` : ``(num_scrambles, n_features)`` null values, or None for exact moments
+        * ``'null_mean'`` / ``'null_var'`` : null mean/variance per
           feature (NaN for features that were not evaluated)
         * ``'evaluated'`` : boolean mask of features that cleared
           ``min_fraction``
@@ -729,53 +767,45 @@ def patterning_zscores(
     >>> len(z)
     36
     """
-    if num_scrambles < 1:
+    backend = resolve_backend(backend)
+    statistic = backend.removesuffix("_exact")
+    if backend == statistic and num_scrambles < 1:
         raise SparrowException(f"num_scrambles must be >= 1 (got {num_scrambles})")
 
-    backend = resolve_backend(backend)
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
     n_features = len(pairs)
 
-    arrangement = _encode_arrangement(sequence, labels, backend)
-    raw = _score_arrangements(arrangement[None, :], groups, fractions, pairs, evaluated, backend, blob_size)[0]
-
-    # build the null distribution from scrambles, in memory-bounded blocks
-    rng = np.random.default_rng(seed)
-    scramble_values = np.zeros((num_scrambles, n_features), dtype=np.float64)
-
-    # Permuting into a preallocated C-ordered buffer, rather than letting
-    # rng.permuted allocate: it returns an F-contiguous array when handed a
-    # broadcast view, and downstream row-wise cumsums and FFTs are both slower
-    # and - for the FFT - not bit-reproducible across row counts on a
-    # non-C-contiguous input.
-    scramble_buffer = np.empty((_SCRAMBLE_BLOCK, arrangement.size), dtype=arrangement.dtype)
-
-    done = 0
-    while done < num_scrambles:
-        block = min(_SCRAMBLE_BLOCK, num_scrambles - done)
-
-        # rng.permuted shuffles each row independently by Fisher-Yates, which is
-        # O(n) per row and allocates once. The previous approach - argsort of a
-        # block of uniform randoms - was O(n log n) and allocated two large
-        # temporaries, and was the single largest cost here.
-        permuted = rng.permuted(
-            np.broadcast_to(arrangement, (block, arrangement.size)),
-            axis=1,
-            out=scramble_buffer[:block],
-        )
-
-        scramble_values[done : done + block] = _score_arrangements(
-            permuted, groups, fractions, pairs, evaluated, backend, blob_size
-        )
-        done += block
+    arrangement = _encode_arrangement(sequence, labels, statistic)
+    raw = _score_arrangements(arrangement[None, :], groups, fractions, pairs, evaluated, statistic, blob_size)[0]
 
     null_mean = np.full(n_features, np.nan)
     null_var = np.full(n_features, np.nan)
     zscores = np.zeros(n_features, dtype=np.float64)
 
-    for feature in np.flatnonzero(evaluated):
-        null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])
+    active = np.flatnonzero(evaluated)
+    if backend == statistic:
+        scramble_values = _scramble_values(
+            arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed
+        )
+        for feature in active:
+            null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])
+    else:
+        scramble_values = None
+        counts = np.bincount(labels, minlength=len(groups))
+        length = len(labels)
+        if statistic == "iwd":
+            marked = np.array(
+                [counts[i] if i == j else counts[i] + counts[j] for i, j in (pairs[f] for f in active)], dtype=int
+            )
+            null_mean[active], null_var[active] = iwd_moments(length, marked)
+        else:
+            for feature in active:
+                i, j = pairs[feature]
+                a = int(counts[i])
+                b = length - a if i == j else int(counts[j])
+                null_mean[feature], null_var[feature] = window_moments(min(a, b), max(a, b), length, blob_size)
 
+    for feature in active:
         # a raw value of exactly zero means a perfectly uniform arrangement;
         # report 0 rather than a spurious z-score, matching the reference
         # implementation
