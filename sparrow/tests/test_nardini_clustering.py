@@ -388,6 +388,17 @@ def test_reference_save_load_roundtrip(tmp_path, planted):
     assert reference.feature_names == loaded.feature_names
 
 
+@pytest.mark.parametrize(
+    "stored,expected",
+    [(None, "nardini_scramble"), ("nardini", "nardini_scramble"), ("iwd", "iwd_scramble"), ("kappa", "kappa")],
+)
+def test_v1_reference_preserves_historical_null(tmp_path, stored, expected):
+    path = tmp_path / "v1.npz"
+    backend = {} if stored is None else {"backend": stored}
+    np.savez(path, format_version=1, feature_names=["x"], clusters=[0], centroids=[[0.0]], **backend)
+    assert GINReference.load(path).backend == expected
+
+
 def test_saved_reference_is_still_usable(tmp_path, planted):
     result, _ = planted
     reference = build_gin_reference(result, k=4, seed=0)

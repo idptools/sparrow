@@ -4,6 +4,10 @@ All notable changes to SPARROW are documented here.
 
 ## Unreleased
 
+### Analytical permutation moments for NARDINI and ordinary IWD
+
+The `nardini` and `iwd` backends now standardize the existing raw scores with fixed-composition population moments. The new default human GIN reference, `analytical`, uses this scoring convention. To reproduce previous Sparrow results, select `nardini_scramble` with the `corrected` reference, or `iwd_scramble` for sampled IWD. `sparrow.properties.iwd_zscore()` provides the same analytical IWD calculation for any target residue set.
+
 ### Added — `Protein.predictor.pLDDT2()`, sparrow's own pLDDT network
 
 `pLDDT2()` predicts the pLDDT AlphaFold2 would give each residue, on AlphaFold's 0-100 scale, as `pLDDT()` does with metapredict's network. The network (`sparrow/data/networks/plddt2/plddt2_network_v1.pt`) is a two-layer bidirectional LSTM with hidden size 64 (143,489 parameters), trained with PARROT 2 on the per-residue pLDDT of 1.86 million AlphaFold2 structures from the AlphaFold Protein Structure Database, split into training, validation and test sets by MMseqs2 and Foldseek clusters. On the 100,081 held-out test proteins its per-residue RMSE is 15.8 pLDDT and its Pearson R 0.76, against 20.2 and 0.58 for metapredict's network, and its error is the lower of the two for 81% of proteins. It predicts the human proteome in 3.4 s on an NVIDIA RTX A4000 (metapredict 3.7 s), or about 2.5 min on one CPU thread (metapredict 46 s).

@@ -1,0 +1,31 @@
+cluster,description,num_idrs
+0,Blocks of G & polar residues,558
+1,Blocks of P & polar residues,726
+2,"Blocks of negative, P, & G residues",165
+3,Small negative blocks,1099
+4,"Weak negative charge, high N fraction",1532
+5,"Blocks of positive, negative & P residues",247
+6,S patches,1813
+7,D/E-tracts,752
+8,Blocks of negative & A residues,183
+9,Blocks of positive & negative residues,930
+10,"Well-mixed hydrophobics, enriched in M",577
+11,Q-tracts,332
+12,"Blocks of positive, negative & polar residues",431
+13,"Blocks of negative, P, & polar residues",579
+14,Blocks of positive & P residues,530
+15,T patches,541
+16,Blocks of polar residues,618
+17,Weak positive charge,1714
+18,Large negative blocks with positive blocks,413
+19,"High negative fraction, specifically Es",1386
+20,A blocks,794
+21,"Blocks of P, G, A, & polar residues",226
+22,Well-mixed P and G,142
+23,K blocks,1030
+24,Weak negative charge,1853
+25,Blocks of positive residues,1272
+26,R patches,456
+27,P patches,1385
+28,"High aromatic fraction, specifically Ys",760
+29,High R fraction,1464

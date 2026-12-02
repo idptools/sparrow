@@ -24,8 +24,8 @@ compositional z-score is only as meaningful as the background behind it.
 
 Seeding
 -------
-Patterning z-scores come from random scrambles, so pass ``seed`` if you want them
-reproducible. Each sequence's seed is derived from the master seed **and the
+NARDINI and IWD use exact moments. For a sampled backend, pass ``seed`` for
+reproducible z-scores. Each sequence's seed is derived from the master seed **and the
 sequence itself**, never from its position in the batch. A given sequence
 therefore gets the same scramble stream whether it is scored alone, as part of a
 set, or as part of a differently-ordered set - which is what lets
@@ -543,8 +543,8 @@ def nardini_vectors(
           against the maximally-segregated sequence and bounded 0-1.
         * ``'iwd'`` - sparrow's inverse-weighted distance, which measures
           clustering and ignores ``blob_size``.
-        * ``'nardini_exact'`` and ``'iwd_exact'`` use the corresponding
-          raw statistic and exact permutation moments without sampling.
+        * ``'nardini_scramble'`` and ``'iwd_scramble'`` use historical gamma-fit
+          moments. Ordinary NARDINI and IWD use exact permutation moments.
 
         Only the patterning block changes; the compositional block is identical
         across backends.

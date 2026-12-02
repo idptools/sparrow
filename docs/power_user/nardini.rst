@@ -14,6 +14,11 @@ against a reference set of IDRs. On top of that, the **GIN** resource groups the
 human IDRome into 30 clusters of shared molecular grammar, and this module can
 assign new sequences to them.
 
+By default NARDINI and ordinary IWD compute the permutation mean and variance
+analytically. For previous Sparrow scores, use ``backend="nardini_scramble"`` or
+``backend="iwd_scramble"``. Historical NARDINI vectors use the ``"corrected"``
+or ``"published"`` GIN reference.
+
 It replaces sparrow's older ``sequence_analysis.grammar`` module, which has now
 been removed -- see :ref:`nardini-migration`.
 
@@ -235,10 +240,10 @@ with ``.to_dataframe()``.
 
 Key options:
 
-* ``num_scrambles`` -- scrambles per sequence for the patterning null
+* For sampled backends, ``num_scrambles`` sets the scrambles per sequence for the patterning null
   distribution. Default 10,000. The published protocol uses 100,000; 1,000 is
   usually adequate for low-complexity sequences. Cost is linear in this value.
-* ``seed`` -- makes the patterning z-scores reproducible. Each sequence is seeded
+* For sampled backends, ``seed`` makes the patterning z-scores reproducible. Each sequence is seeded
   deterministically from this value, so a given sequence's vector does not depend
   on how many other sequences were in the batch or in what order.
 * ``typeset`` -- ``'8'`` (default) or ``'9'``; see below.
@@ -289,12 +294,11 @@ are computed identically regardless.
      - You care about clustering at any lengthscale rather than within a fixed
        window.
 
-Use ``backend="nardini_exact"`` or ``backend="iwd_exact"`` to standardize the
-same raw statistic by its fixed-composition permutation population mean and
-variance. These backends skip sampling and gamma fitting. Seed and scramble
-count do not affect their scores. Exact NARDINI uses Sparrow's complete
-windows, and its cost increases with window width. Use the default backend
-for the published GIN references. Moments alone do not give percentile ranks.
+The default, ``backend="nardini"``, and ``backend="iwd"`` use the population
+mean and variance over uniform fixed-composition permutations. Both ignore
+seed and scramble count. For the previous sampled gamma fit, select
+``"nardini_scramble"`` or ``"iwd_scramble"``. Exact NARDINI uses complete
+windows and its cost increases with window width.
 
 .. code-block:: python
 
@@ -363,7 +367,7 @@ behaves normally.
 Backend performance
 ^^^^^^^^^^^^^^^^^^^
 
-All three backends are vectorized over scrambles, and all are fast enough that
+The historical scramble-fit backends are vectorized over scrambles, and all are fast enough that
 the choice is a scientific one. ``'nardini'``, the default, is now also the
 quickest: its inner loop skips the features and residue types that the abundance
 gate has already excluded, which the other two cannot do as cleanly. Wall-clock
@@ -440,10 +444,14 @@ grammars, nothing is re-clustered. The procedure is the published one --
 Which centroids?
 ^^^^^^^^^^^^^^^^
 
-sparrow bundles two sets of the 30 human centroids, and assigns against the first
+sparrow bundles three sets of the 30 human centroids, and assigns against the first
 unless told otherwise:
 
-* ``'corrected'`` (default) -- the published clusters refit to vectors computed
+* ``'analytical'`` (default) -- each cluster is refit from the corrected
+  centroids using the exact permutation z-scores. The fit uses the same
+  4,529 IDRs, 54 compositional features and clipping. Holding the analytical
+  vectors fixed, 115 of 24,508 assignments change when the centroids move.
+* ``'corrected'`` -- the published clusters refit to vectors computed
   the way sparrow computes them. The published GIN vectors came from the
   ``nardini`` package, whose patterning windows include one trailing window of
   ``b - 1`` residues normalized as if it held ``b``. That is an off-by-one, and
@@ -462,8 +470,9 @@ unless told otherwise:
 
 .. code-block:: python
 
-   result.gin_clusters()                        # corrected centroids
-   result.gin_clusters(reference="published")   # the published ones
+   result.gin_clusters()                        # analytical centroids
+   historical = nardini_vectors(seqs, background=bg, backend="nardini_scramble", seed=42)
+   historical.gin_clusters(reference="published")
 
    from sparrow.nardini import load_gin_reference
    load_gin_reference("published")              # either, as a GINReference
@@ -558,7 +567,7 @@ wrong produces plausible-looking but meaningless labels rather than an error:
 
 1. **It needs the full 90-feature vector.** A result computed without a
    ``background`` has only the 36 patterning features and raises.
-2. **It needs the** ``'nardini'`` **backend.** The centroids were fit to vectors
+2. **The vector and reference must use the same backend.** The centroids were fit to vectors
    built with the NARDINI statistic, so a ``'kappa'`` or ``'iwd'`` vector is on
    an entirely different scale. sparrow refuses rather than assigning:
 
@@ -596,12 +605,10 @@ Putting it together, from a FASTA of IDRs to an annotated table:
    # 1. published human background -- the space the GIN centroids live in
    background = load_reference_background("human")
 
-   # 2. full NARDINI+ vectors, published settings, reproducible
+   # 2. full NARDINI+ vectors with exact permutation moments
    result = nardini_vectors(
        "my_idrs.fasta",
        background=background,
-       num_scrambles=100000,     # the published protocol
-       seed=42,
        backend="nardini",        # the default; stated here for clarity
        show_progress=True,
    )

@@ -283,7 +283,7 @@ def test_patterning_zscore_is_stable_across_seeds(num_scrambles, seed):
     combinations. _fit_gamma_moments now sanity-checks the fit, so the value must
     be stable regardless of sampling.
     """
-    z = patterning_zscores(BLOCKY_EK, num_scrambles=num_scrambles, seed=seed)
+    z = patterning_zscores(BLOCKY_EK, num_scrambles=num_scrambles, seed=seed, backend="nardini_scramble")
     idx = patterning_feature_names("8").index("pos-neg")
     assert 8.0 < z[idx] < 18.0
 
@@ -344,7 +344,7 @@ def test_patterning_is_reproducible_with_a_seed():
 
 
 def test_patterning_details():
-    z, details = patterning_zscores(SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True)
+    z, details = patterning_zscores(SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True, backend="nardini_scramble")
 
     assert details["scramble_values"].shape == (300, 36)
     assert details["raw"].shape == (36,)
@@ -368,7 +368,7 @@ def test_patterning_rejects_nonstandard_residue():
 
 def test_patterning_rejects_bad_num_scrambles():
     with pytest.raises(SparrowException):
-        patterning_zscores(SMARCC2_LIKE, num_scrambles=0)
+        patterning_zscores(SMARCC2_LIKE, num_scrambles=0, backend="nardini_scramble")
 
 
 def test_patterning_handles_single_type_sequence():
@@ -392,7 +392,7 @@ def test_nine_type_grouping_runs():
 def test_backend_registry():
     from sparrow.nardini import PATTERNING_BACKENDS
 
-    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd", "nardini_exact", "iwd_exact"}
+    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd", "nardini_scramble", "iwd_scramble"}
 
 
 @pytest.mark.parametrize(
@@ -511,7 +511,7 @@ def test_iwd_two_letter_sequence_gives_zero_zscores(num_scrambles):
         BLOCKY_EK,
         num_scrambles=num_scrambles,
         seed=1,
-        backend="iwd",
+        backend="iwd_scramble",
         return_details=True,
     )
     idx = names.index("pos-neg")
@@ -906,7 +906,7 @@ def test_nardini_vectors_seed_is_order_independent(idr_set):
     it, silently changed its z-scores.
     """
     background = build_background(idr_set)
-    kwargs = dict(background=background, num_scrambles=300, seed=7)
+    kwargs = dict(background=background, backend="nardini_scramble", num_scrambles=300, seed=7)
 
     alone = nardini_vectors({"a": SMARCC2_LIKE}, **kwargs)
 
@@ -976,13 +976,13 @@ def test_nardini_vectors_reproducible(idr_set):
     assert np.array_equal(a.zscores, b.zscores)
 
 
-def test_nardini_vectors_composition_block_is_seed_independent(idr_set):
+def test_default_nardini_vectors_are_seed_independent(idr_set):
     background = build_background(idr_set)
     a = nardini_vectors({"a": SMARCC2_LIKE}, background=background, num_scrambles=200, seed=1)
     b = nardini_vectors({"a": SMARCC2_LIKE}, background=background, num_scrambles=200, seed=2)
 
     assert np.allclose(a.composition_zscores, b.composition_zscores)
-    assert not np.allclose(a.patterning_zscores, b.patterning_zscores)
+    np.testing.assert_array_equal(a.patterning_zscores, b.patterning_zscores)
 
 
 def test_nardini_vectors_rejects_bare_sequence_string():
@@ -1139,8 +1139,7 @@ def test_exact_null_matches_every_arrangement(backend, sequence, width):
     from itertools import permutations
 
     options = dict(blob_size=width, min_fraction=0)
-    exact = backend + "_exact"
-    z, details = patterning_zscores(sequence, backend=exact, num_scrambles=0, return_details=True, **options)
+    z, details = patterning_zscores(sequence, backend=backend, num_scrambles=0, return_details=True, **options)
     population = np.array(
         [patterning_values("".join(word), backend=backend, **options) for word in sorted(set(permutations(sequence)))]
     )
@@ -1154,6 +1153,6 @@ def test_exact_null_matches_every_arrangement(backend, sequence, width):
     expected[variable] = (details["raw"][variable] - mean[variable]) / np.sqrt(variance[variable])
     np.testing.assert_allclose(z, expected, atol=1e-12)
     assert details["scramble_values"] is None
-    result = nardini_vectors({"seq": sequence}, backend=exact, seed=7, **options)
-    assert result.backend == exact
+    result = nardini_vectors({"seq": sequence}, backend=backend, seed=7, **options)
+    assert result.backend == backend
     np.testing.assert_array_equal(result.patterning_zscores[0], z)

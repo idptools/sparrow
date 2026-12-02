@@ -339,9 +339,8 @@ def test_protein_gin_methods_use_the_requested_reference():
     from sparrow.nardini import assign_gin_clusters, load_gin_reference
 
     p = Protein(HUMAN_IDR)
-    vector = p.nardini.vector(seed=42, num_scrambles=500).to_numpy()
-
-    for name in ("corrected", "published"):
+    for name in ("analytical", "corrected", "published"):
+        vector = p.nardini.vector(seed=42, num_scrambles=500, backend=load_gin_reference(name).backend).to_numpy()
         expected = assign_gin_clusters(vector, reference=name).records()[0]
         by_name = p.nardini.gin_cluster(seed=42, num_scrambles=500, reference=name)
         by_object = p.nardini.gin_cluster(seed=42, num_scrambles=500, reference=load_gin_reference(name))

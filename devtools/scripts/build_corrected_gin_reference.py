@@ -40,12 +40,15 @@ Usage
 
 ``PATH_TO_GIN_REPOSITORY`` is a checkout of
 https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-. The
-vectors take about an hour on 14 cores, almost all of it the 100,000-scramble
+historical scramble-fit vectors take about an hour on 14 cores, almost all of it the 100,000-scramble
 clustering set; ``--vectors`` saves them on the first run and reuses them after.
+Pass --analytical to start at the corrected centroids and rebuild the default
+reference with deterministic permutation population moments.
 """
 
 import argparse
 import csv
+from hashlib import sha256
 import json
 import os
 import sys
@@ -196,6 +199,7 @@ def compute_vectors(names: list[str], sequences: list[str], num_scrambles: np.nd
         result = nardini_vectors(
             {names[row]: sequences[row] for row in rows},
             background=background,
+            backend="nardini_scramble",
             num_scrambles=int(count),
             seed=SEED,
             n_processes=processes,
@@ -399,6 +403,7 @@ def write_reference(
     descriptions: dict[int, str],
     num_idrs: np.ndarray,
     metadata: dict[str, object],
+    backend: str,
 ) -> None:
     """Write the centroids and definitions in the same format as the published ones.
 
@@ -415,23 +420,29 @@ def write_reference(
     metadata : dict
         Provenance, stored as JSON alongside the centroids.
     """
+    centroid_file = CENTROID_FILE
+    definition_file = DEFINITION_FILE
+    if backend == "nardini":
+        centroid_file = OUTPUT_DIR / "gin_centroids_human_analytical_v1.npz"
+        definition_file = OUTPUT_DIR / "gin_cluster_definitions_human_analytical_v1.csv"
     width = max(len(name) for name in feature_names)
     np.savez_compressed(
-        CENTROID_FILE,
+        centroid_file,
+        backend=np.asarray(backend),
         feature_names=np.asarray(feature_names, dtype=f"<U{width}"),
         clusters=np.arange(centroids.shape[0], dtype=np.int32),
         centroids=centroids,
-        format_version=np.asarray(1),
+        format_version=np.asarray(2),
         metadata_json=np.asarray(json.dumps(metadata)),
     )
-    print(f"wrote {CENTROID_FILE}")
+    print(f"wrote {centroid_file}")
 
-    with open(DEFINITION_FILE, "w", newline="") as handle:
+    with open(definition_file, "w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["cluster", "description", "num_idrs"])
         for cluster in range(centroids.shape[0]):
             writer.writerow([cluster, descriptions[cluster], int(num_idrs[cluster])])
-    print(f"wrote {DEFINITION_FILE}")
+    print(f"wrote {definition_file}")
 
 
 def main() -> None:
@@ -440,7 +451,12 @@ def main() -> None:
     parser.add_argument("repository", type=Path, help="checkout of the GIN repository")
     parser.add_argument("--vectors", type=Path, default=None, help="save (or reuse) the computed vectors here")
     parser.add_argument("--processes", type=int, default=os.cpu_count() or 1, help="worker processes")
+    parser.add_argument(
+        "--analytical", action="store_true", help="refit from the corrected centroids using exact moments"
+    )
     args = parser.parse_args()
+    if args.analytical and args.vectors:
+        parser.error("--vectors caches historical scramble samples; omit it for the analytical refit")
 
     names, sequences = load_idrs(args.repository)
     in_clustering_set = clustering_mask(sequences)
@@ -450,10 +466,22 @@ def main() -> None:
     published = load_gin_reference("published")
     num_clusters = len(published)
 
-    vectors = load_or_compute_vectors(args.vectors, names, sequences, num_scrambles, args.processes)
+    initial = load_gin_reference("corrected") if args.analytical else published
+    if args.analytical:
+        result = nardini_vectors(
+            dict(zip(names, sequences)),
+            background=load_reference_background("human"),
+            backend="nardini",
+            n_processes=args.processes,
+        )
+        assert list(result.names) == names
+        vectors = result.zscores
+    else:
+        vectors = load_or_compute_vectors(args.vectors, names, sequences, num_scrambles, args.processes)
+    assert np.isfinite(vectors).all()
     clipped = np.clip(vectors, -GIN_CLIP, GIN_CLIP)
 
-    labels, centroids, iterations = refit(clipped[in_clustering_set], published.centroids)
+    labels, centroids, iterations = refit(clipped[in_clustering_set], initial.centroids)
     print(f"refit converged in {iterations} iterations")
 
     # what the published vectors and centroids say, to measure how much moved
@@ -503,7 +531,27 @@ def main() -> None:
         "licence": "MIT",
     }
 
-    write_reference(centroids, published.feature_names, published.descriptions, num_idrs, metadata)
+    if args.analytical:
+        del metadata["sparrow_version"]  # analytical inputs are identified by their content below
+        metadata.update(
+            source_idrs_sha256=sha256((args.repository / IDR_FILE).read_bytes()).hexdigest(),
+            description="Human GIN clusters refit to complete-window NARDINI permutation population z-scores.",
+            initial_centroids=CENTROID_FILE.name,
+            clustering_num_scrambles=0,
+            other_num_scrambles=0,
+            seed=None,
+            num_changed_by_refit_on_exact_vectors=int(
+                np.sum(nearest_centroid(clipped, initial.centroids) != corrected_calls)
+            ),
+        )
+    write_reference(
+        centroids,
+        published.feature_names,
+        published.descriptions,
+        num_idrs,
+        metadata,
+        "nardini" if args.analytical else "nardini_scramble",
+    )
 
 
 if __name__ == "__main__":

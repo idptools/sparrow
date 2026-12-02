@@ -142,11 +142,11 @@ def test_gin_assignment_works_off_the_attached_result(small):
 
 
 def test_different_seeds_give_different_vectors(small):
-    a = nardini_proteins(small, num_scrambles=200, seed=1)
-    b = nardini_proteins(small, num_scrambles=200, seed=2)
+    a = nardini_proteins(small, backend="nardini_scramble", num_scrambles=200, seed=1)
+    b = nardini_proteins(small, backend="nardini_scramble", num_scrambles=200, seed=2)
 
-    first = a["idr000"].nardini.vector(num_scrambles=200, seed=1).to_numpy()
-    second = b["idr000"].nardini.vector(num_scrambles=200, seed=2).to_numpy()
+    first = a["idr000"].nardini.vector(backend="nardini_scramble", num_scrambles=200, seed=1).to_numpy()
+    second = b["idr000"].nardini.vector(backend="nardini_scramble", num_scrambles=200, seed=2).to_numpy()
     assert not np.allclose(first, second)
 
 

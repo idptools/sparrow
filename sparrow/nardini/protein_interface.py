@@ -448,11 +448,11 @@ class ProteinNardini:
         """
         from sparrow.nardini.gin import assign_gin_clusters
 
-        result = self._result(**self._gin_options(background, num_scrambles, seed))
+        result = self._result(**self._gin_options(background, num_scrambles, seed, reference))
         return assign_gin_clusters(result, reference=reference)
 
     @staticmethod
-    def _gin_options(background, num_scrambles, seed):
+    def _gin_options(background, num_scrambles, seed, reference):
         """The options of the NARDINI+ vector a GIN assignment is made from.
 
         The GIN centroids were defined with the default vector, so only the
@@ -484,6 +484,8 @@ class ProteinNardini:
                 "background='human' unless you have a specific reason not to."
             )
 
+        from sparrow.nardini.gin import _resolve_reference
+
         return {
             "background": background,
             "num_scrambles": num_scrambles,
@@ -491,7 +493,7 @@ class ProteinNardini:
             "typeset": "8",
             "blob_size": DEFAULT_BLOB_SIZE,
             "min_fraction": DEFAULT_MIN_FRACTION,
-            "backend": DEFAULT_BACKEND,
+            "backend": _resolve_reference(reference).backend,
         }
 
     @classmethod
@@ -531,7 +533,9 @@ class ProteinNardini:
         if method == "patterning":
             return {"background": None} | {name: arguments[name] for name in patterning_options}
         if method in ("gin_cluster", "gin_report"):
-            return cls._gin_options(arguments["background"], arguments["num_scrambles"], arguments["seed"])
+            return cls._gin_options(
+                arguments["background"], arguments["num_scrambles"], arguments["seed"], arguments["reference"]
+            )
         if method == "composition":
             return None
         raise SparrowException(f"{method!r} is not a NARDINI method")

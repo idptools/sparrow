@@ -1,4 +1,4 @@
-"""NARDINI patterning asymmetries and scramble-based z-scores.
+"""NARDINI patterning asymmetries and permutation z-scores.
 
 This module implements the patterning half of NARDINI: for each residue type and
 each pair of types, quantify how unevenly that type (or pair) is distributed
@@ -53,7 +53,8 @@ the whole-sequence fraction must *exceed* ``min_fraction`` (both fractions must,
 for a pair). Features that fail this test are reported as a raw value of 0.0 and
 a z-score of 0.0.
 
-The scramble distribution for each evaluated feature is summarized by fitting a
+NARDINI and ordinary IWD use analytical permutation means and variances.
+For sampled backends the scramble distribution is summarized by fitting a
 three-parameter gamma distribution (shape, location, scale) by maximum
 likelihood, exactly as the reference implementation does, and the z-score uses
 the *fitted* mean and variance rather than the sample moments.
@@ -71,7 +72,7 @@ scrambles per sequence.
 Omega and the pair features are both Das & Pappu's delta, computed from the
 window counts by :func:`sparrow.properties.patterning.window_delta` - the same
 function behind ``kappa_x``, ``delta`` and ``patterning_percentile``. The
-``'kappa'`` and ``'iwd'`` backends also score a whole block of scrambles per
+``'kappa'`` and ``'iwd_scramble'`` backends also score a whole block of scrambles per
 call, so all three backends cost about the same.
 
 Whatever the backend, the observed sequence is scored as a block of one by the
@@ -126,8 +127,8 @@ DEFAULT_BACKEND = "nardini"
 PATTERNING_BACKENDS = {
     "nardini": "published NARDINI omega/kappa window asymmetry (required for GIN)",
     "kappa": "sparrow generalized kappa (kappa_x), normalized and bounded 0-1",
-    "nardini_exact": "NARDINI asymmetry with exact permutation moments",
-    "iwd_exact": "ordinary IWD with exact permutation moments",
+    "nardini_scramble": "NARDINI asymmetry with historical scramble-fit moments",
+    "iwd_scramble": "ordinary IWD with historical scramble-fit moments",
     "iwd": "sparrow inverse-weighted distance (window-size independent)",
 }
 
@@ -568,7 +569,7 @@ def patterning_values(
     >>> len(values)
     36
     """
-    backend = resolve_backend(backend).removesuffix("_exact")
+    backend = resolve_backend(backend).removesuffix("_scramble")
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
 
     observed = _encode_arrangement(sequence, labels, backend)[None, :]
@@ -708,7 +709,7 @@ def patterning_zscores(
 ):
     """Compute patterning z-scores for one sequence.
 
-    The default fits a scramble sample. The exact backends use population
+    The NARDINI and IWD defaults use population
     moments for the same fixed composition and ignore seed and scramble count.
 
     Parameters
@@ -757,7 +758,7 @@ def patterning_zscores(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``num_scrambles`` is less than 1, or the sequence is too short or
+        If a sampled backend receives fewer than one scramble, or the sequence is too short or
         contains non-standard residues.
 
     Examples
@@ -768,8 +769,9 @@ def patterning_zscores(
     36
     """
     backend = resolve_backend(backend)
-    statistic = backend.removesuffix("_exact")
-    if backend == statistic and num_scrambles < 1:
+    statistic = backend.removesuffix("_scramble")
+    sample = backend.endswith("_scramble") or backend == "kappa"
+    if sample and num_scrambles < 1:
         raise SparrowException(f"num_scrambles must be >= 1 (got {num_scrambles})")
 
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
@@ -783,9 +785,9 @@ def patterning_zscores(
     zscores = np.zeros(n_features, dtype=np.float64)
 
     active = np.flatnonzero(evaluated)
-    if backend == statistic:
+    if sample:
         scramble_values = _scramble_values(
-            arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed
+            arrangement, groups, fractions, pairs, evaluated, statistic, blob_size, num_scrambles, seed
         )
         for feature in active:
             null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])

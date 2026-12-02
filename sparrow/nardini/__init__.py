@@ -114,8 +114,8 @@ The 36 patterning features can be computed three ways, selected with ``backend``
 * ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
   ignores ``blob_size``.
 
-Use ``'nardini_exact'`` or ``'iwd_exact'`` for the corresponding raw statistic
-standardized by its permutation population moments.
+NARDINI and IWD use exact permutation moments by default. Select
+``'nardini_scramble'`` or ``'iwd_scramble'`` for historical gamma-fit scores.
 
 .. code-block:: python
 
