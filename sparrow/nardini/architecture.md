@@ -67,7 +67,7 @@ Two things it owns are relied upon elsewhere. It derives each sequence's random 
 
 ### Off to the side: clusters
 
-**`gin.py`** assigns vectors to cluster centroids and holds `GINReference` (the centroids) and `GINAssignment` (the answer, with its typicality diagnostics). It consumes vectors; it does not produce them. It also loads the two bundled human references: `'corrected'`, the default, which is the published clusters refit to sparrow's complete-window patterning by `devtools/scripts/build_corrected_gin_reference.py`, and `'published'`, the centroids as published. Anything that takes a `reference` accepts either name.
+**`gin.py`** assigns vectors to cluster centroids and holds `GINReference` (the centroids) and `GINAssignment` (the answer, with its typicality diagnostics). It consumes vectors; it does not produce them. The bundled human references are `'analytical'` (the default), `'corrected'` (complete windows with sampled moments), and `'published'` (the original centroids).
 
 **`clustering.py`** goes the other way: it takes vectors and *derives* centroids, producing a `GINReference` that `gin.py` can then assign against. It is the only module that depends on `scipy.cluster` and `scipy.optimize`.
 
@@ -104,7 +104,7 @@ The practical consequence is that `Protein(seq).FCR` and `composition_values(seq
 | Test file | Covers |
 |---|---|
 | `test_nardini.py` | patterning, composition, backgrounds, and a transcribed reference implementation used as an oracle |
-| `test_nardini_gin.py` | cluster assignment, the typicality diagnostics, and the two bundled references |
+| `test_nardini_gin.py` | cluster assignment, the typicality diagnostics, and the bundled references |
 | `test_nardini_table.py` | the containers and the `Protein.nardini` accessor, including its cache |
 | `test_nardini_batch.py` | parallel computation, and that it changes no numbers |
 | `test_nardini_clustering.py` | deriving clusters, and comparing them to the published ones |

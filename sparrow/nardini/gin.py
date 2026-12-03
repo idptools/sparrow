@@ -18,10 +18,14 @@ what you want for anything else). :meth:`GINReference.save` and
 
 Which human centroids?
 ----------------------
-sparrow bundles two sets of the 30 human GIN centroids, listed in
+sparrow bundles three sets of the 30 human GIN centroids, listed in
 :data:`GIN_REFERENCES`:
 
-``'corrected'`` (the default)
+``'analytical'`` (the default)
+    The human clusters refit from the corrected centroids using exact permutation
+    moments and the same fitting cohort, compositional prior and clipping.
+
+``'corrected'``
     The published clusters refit to vectors computed the way sparrow computes
     them. The published GIN vectors were built with the ``nardini`` package's
     patterning windows, which include one trailing window of ``b - 1`` residues
@@ -59,9 +63,10 @@ those are different statistics on different scales. For example::
 
     background = load_reference_background("human")
     result = nardini_vectors("my_idrs.fasta", background=background,
-                             num_scrambles=10000, seed=42)
-    assign_gin_clusters(result)                          # corrected centroids
-    assign_gin_clusters(result, reference="published")   # or the published ones
+                             seed=42)
+    assign_gin_clusters(result)  # analytical centroids
+    sampled = nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)
+    assign_gin_clusters(sampled, reference="published")
 
 The assignment procedure, following the reference implementation:
 
@@ -147,7 +152,7 @@ import numpy as np
 
 from sparrow.nardini.composition import COMPOSITION_FEATURE_NAMES
 from sparrow.nardini.groups import patterning_feature_names
-from sparrow.nardini.patterning import DEFAULT_BACKEND
+from sparrow.nardini.patterning import DEFAULT_BACKEND, _null_method
 from sparrow.sparrow_exceptions import SparrowException
 
 __all__ = [
@@ -181,18 +186,23 @@ TYPICAL_MAX_SATURATED = 5
 #: :func:`load_gin_reference` onto a one-line summary. See the module docstring
 #: for how the two differ.
 GIN_REFERENCES = {
-    "corrected": "published clusters refit to n - b + 1 patterning windows (default)",
+    "analytical": "complete-window NARDINI with exact permutation moments (default)",
+    "corrected": "published clusters refit to n - b + 1 patterning windows with scramble-fit moments",
     "published": "the centroids as published by Ruff et al. (2025), fit to n - b + 2 windows",
 }
 
 #: The human reference used unless another is requested.
-DEFAULT_GIN_REFERENCE = "corrected"
+DEFAULT_GIN_REFERENCE = "analytical"
 
 #: On-disk format version for GINReference.save / .load
-_REFERENCE_FORMAT_VERSION = 1
+_REFERENCE_FORMAT_VERSION = 3
 
 #: Bundled ``(centroid file, cluster definition file)`` for each reference.
 _REFERENCE_FILES = {
+    "analytical": (
+        "nardini/gin_centroids_human_analytical_v1.npz",
+        "nardini/gin_cluster_definitions_human_analytical_v1.csv",
+    ),
     "corrected": (
         "nardini/gin_centroids_human_corrected_v1.npz",
         "nardini/gin_cluster_definitions_human_corrected_v1.csv",
@@ -202,6 +212,15 @@ _REFERENCE_FILES = {
         "nardini/gin_cluster_definitions_human_v1.csv",
     ),
 }
+
+
+def _archive_backend(data):
+    backend = str(data["backend"]) if "backend" in data.files else "nardini"
+    if ("format_version" not in data.files or int(data["format_version"]) < 2) and backend in ("nardini", "iwd"):
+        return backend, "scramble"
+    if backend.endswith("_scramble"):
+        return backend.removesuffix("_scramble"), "scramble"
+    return backend, _null_method(backend, str(data["null_method"]) if "null_method" in data.files else None)
 
 
 class GINReference:
@@ -243,6 +262,7 @@ class GINReference:
         num_idrs=None,
         metadata=None,
         backend=DEFAULT_BACKEND,
+        null_method=None,
     ):
         self.feature_names = tuple(str(name) for name in feature_names)
         self.clusters = np.asarray(clusters, dtype=int)
@@ -251,6 +271,7 @@ class GINReference:
         self.num_idrs = dict(num_idrs or {})
         self.metadata = dict(metadata or {})
         self.backend = str(backend)
+        self.null_method = _null_method(self.backend, null_method)
 
         if self.centroids.shape != (self.clusters.size, len(self.feature_names)):
             raise SparrowException(
@@ -301,6 +322,7 @@ class GINReference:
             clusters=self.clusters,
             centroids=self.centroids,
             backend=np.asarray(self.backend),
+            null_method=np.asarray(self.null_method),
             format_version=np.asarray(_REFERENCE_FORMAT_VERSION),
             # JSON rather than pickled dicts, so the archive loads with
             # allow_pickle=False. Integer keys become strings and are restored.
@@ -345,6 +367,7 @@ class GINReference:
             def load_json(key):
                 return json.loads(str(data[key])) if key in data.files else {}
 
+            backend, null_method = _archive_backend(data)
             return cls(
                 feature_names=[str(name) for name in data["feature_names"]],
                 clusters=data["clusters"],
@@ -352,7 +375,8 @@ class GINReference:
                 descriptions={int(k): v for k, v in load_json("descriptions_json").items()},
                 num_idrs={int(k): v for k, v in load_json("num_idrs_json").items()},
                 metadata=load_json("metadata_json"),
-                backend=(str(data["backend"]) if "backend" in data.files else DEFAULT_BACKEND),
+                backend=backend,
+                null_method=null_method,
             )
 
     # .................................................................
@@ -449,7 +473,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     Parameters
     ----------
     name : str, optional
-        Which centroids, one of :data:`GIN_REFERENCES`: ``'corrected'`` (default),
+        Which centroids, one of :data:`GIN_REFERENCES`: ``'analytical'`` (default), ``'corrected'``,
         the published clusters refit to sparrow's patterning windows, or
         ``'published'``, the centroids exactly as published. See the module
         docstring for how they differ.
@@ -500,6 +524,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         )
 
     with np.load(centroid_path, allow_pickle=False) as data:
+        backend, null_method = _archive_backend(data)
         feature_names = [str(x) for x in data["feature_names"].tolist()]
         clusters = np.asarray(data["clusters"], dtype=int)
         centroids = np.asarray(data["centroids"], dtype=np.float64)
@@ -527,6 +552,8 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         centroids=centroids,
         descriptions=descriptions,
         num_idrs=num_idrs,
+        backend=backend,
+        null_method=null_method,
         metadata=metadata,
     )
     _REFERENCE_CACHE[key] = reference
@@ -562,7 +589,7 @@ def gin_cluster_definitions(as_dataframe=False, reference=None):
         False, which returns plain dictionaries and needs no pandas.
     reference : GINReference or str, optional
         Whose definitions: a reference object, or the name of a bundled one.
-        Default the corrected human reference. The descriptions are the
+        Default the analytical human reference. The descriptions are the
         published ones either way; ``num_idrs`` counts the human IDRs assigned to
         each cluster by that reference's centroids.
 
@@ -779,7 +806,7 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         ``(90,)`` of NARDINI+ z-scores in canonical feature order.
     reference : GINReference or str, optional
         Reference centroids: a :class:`GINReference`, or the name of a bundled
-        one (see :data:`GIN_REFERENCES`). Defaults to the corrected human GIN
+        one (see :data:`GIN_REFERENCES`). Defaults to the analytical human GIN
         reference; pass ``'published'`` for the centroids exactly as published.
     clip : float, optional
         Clip z-scores to ``[-clip, +clip]`` before computing distances. Default
@@ -811,7 +838,7 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     ... )
     >>> background = load_reference_background("human")          # doctest: +SKIP
     >>> result = nardini_vectors("my_idrs.fasta", background=background,
-    ...                          num_scrambles=10000, seed=42)   # doctest: +SKIP
+    ...                          seed=42)   # doctest: +SKIP
     >>> assign_gin_clusters(result).to_dataframe()               # doctest: +SKIP
     """
     reference = _resolve_reference(reference)
@@ -833,19 +860,18 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         # why assigning a 'kappa' vector against them is refused - but a reference
         # you built yourself from 'kappa' vectors accepts them happily.
         backend = getattr(result, "backend", DEFAULT_BACKEND)
-        if backend != reference.backend:
-            bundled = reference.metadata.get("derived_from") is None
+        # Results saved before analytical scoring always used the sampled null.
+        null_method = getattr(result, "null_method", "scramble")
+        if backend != reference.backend or null_method != reference.null_method:
             hint = (
                 "Recompute with nardini_vectors(..., "
-                f"backend='{reference.backend}'), or build a reference in "
+                f"backend='{reference.backend}', null_method='{reference.null_method}'), or build a reference in "
                 f"'{backend}' space with build_gin_reference()."
             )
             raise SparrowException(
                 f"Cannot assign a '{backend}' vector against centroids defined in "
-                f"'{reference.backend}' space - the two statistics are on "
-                f"different scales, so the labels would be meaningless. "
-                + ("The bundled GIN references are 'nardini'. " if bundled else "")
-                + hint
+                f"'{reference.backend}' space (vector null: {null_method}, reference null: {reference.null_method}) - the scores are on "
+                f"different scales, so the labels would be meaningless. " + hint
             )
 
         vectors = np.atleast_2d(np.asarray(result.zscores, dtype=np.float64))

@@ -24,8 +24,8 @@ compositional z-score is only as meaningful as the background behind it.
 
 Seeding
 -------
-Patterning z-scores come from random scrambles, so pass ``seed`` if you want them
-reproducible. Each sequence's seed is derived from the master seed **and the
+NARDINI and IWD use exact moments. For a sampled backend, pass ``seed`` for
+reproducible z-scores. Each sequence's seed is derived from the master seed **and the
 sequence itself**, never from its position in the batch. A given sequence
 therefore gets the same scramble stream whether it is scored alone, as part of a
 set, or as part of a differently-ordered set - which is what lets
@@ -57,9 +57,9 @@ from sparrow.nardini.patterning import (
     DEFAULT_BACKEND,
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
-    DEFAULT_NUM_SCRAMBLES,
     patterning_zscores,
     resolve_backend,
+    _null_method,
 )
 from sparrow.nardini.table import FeatureTable
 from sparrow.sparrow_exceptions import SparrowException
@@ -111,6 +111,7 @@ class NardiniResult:
         raw_patterning,
         raw_composition,
         backend=DEFAULT_BACKEND,
+        null_method=None,
     ):
         self.names = tuple(names)
         self.sequences = tuple(sequences)
@@ -120,6 +121,7 @@ class NardiniResult:
         self.composition_zscores = composition_zscores
         self.raw_patterning = raw_patterning
         self.raw_composition = raw_composition
+        self.null_method = _null_method(backend, null_method)
         self.backend = backend
 
     # .................................................................
@@ -476,13 +478,14 @@ def _parallel_vectors(
         raw_patterning=np.vstack([r.raw_patterning for r in ordered]),
         raw_composition=np.vstack([r.raw_composition for r in ordered]),
         backend=first.backend,
+        null_method=first.null_method,
     )
 
 
 def nardini_vectors(
     sequences,
     background=None,
-    num_scrambles=DEFAULT_NUM_SCRAMBLES,
+    num_scrambles=None,
     seed=None,
     typeset=DEFAULT_TYPESET,
     blob_size=DEFAULT_BLOB_SIZE,
@@ -492,6 +495,7 @@ def nardini_vectors(
     chunksize=None,
     start_method=None,
     show_progress=False,
+    null_method=None,
     **read_fasta_kwargs,
 ):
     """Compute NARDINI+ z-score vectors for one or more sequences.
@@ -516,6 +520,8 @@ def nardini_vectors(
         If None (default) only the 36 patterning features are returned - those
         need no background. Build one with
         :func:`sparrow.nardini.background.build_background`.
+    null_method : {'analytical', 'scramble'}, optional
+        NARDINI and IWD default to population moments. Kappa supports sampling only.
     num_scrambles : int, optional
         Scrambles used per sequence for the patterning null distribution.
         Default 10,000. The NARDINI paper uses 100,000; 1,000 is usually adequate
@@ -599,7 +605,7 @@ def nardini_vectors(
     >>> from sparrow.nardini import build_background, nardini_vectors
     >>> background = build_background("idrome.fasta")            # doctest: +SKIP
     >>> result = nardini_vectors(                                 # doctest: +SKIP
-    ...     "my_idrs.fasta", background=background, num_scrambles=10000, seed=42
+    ...     "my_idrs.fasta", background=background, seed=42
     ... )
     >>> result.to_dataframe().shape                               # doctest: +SKIP
     (12, 90)
@@ -618,6 +624,7 @@ def nardini_vectors(
             )
 
     backend = resolve_backend(backend)
+    null_method = _null_method(backend, null_method, num_scrambles)
 
     if isinstance(background, (str, os.PathLike)):
         background = NardiniBackground.load(background)
@@ -673,6 +680,7 @@ def nardini_vectors(
                 "blob_size": blob_size,
                 "min_fraction": min_fraction,
                 "backend": backend,
+                "null_method": null_method,
             },
             n_processes=n_processes,
             chunksize=chunksize,
@@ -689,8 +697,9 @@ def nardini_vectors(
 
         iterator = tqdm(iterator, desc="NARDINI", total=n_seqs)
 
+    samples_null = null_method == "scramble"
     for index in iterator:
-        sequence_seed = _derive_seed(seed, seqs[index])
+        sequence_seed = _derive_seed(seed, seqs[index]) if samples_null else None
 
         zscores, details = patterning_zscores(
             seqs[index],
@@ -700,6 +709,7 @@ def nardini_vectors(
             min_fraction=min_fraction,
             seed=sequence_seed,
             backend=backend,
+            null_method=null_method,
             return_details=True,
         )
         patt_z[index] = zscores
@@ -725,4 +735,5 @@ def nardini_vectors(
         raw_patterning=patt_raw,
         raw_composition=comp_raw,
         backend=backend,
+        null_method=null_method,
     )

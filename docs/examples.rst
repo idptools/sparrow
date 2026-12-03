@@ -161,7 +161,6 @@ eight.
 
    proteins = nardini_proteins(
        idrs,
-       num_scrambles=10000,     # the published protocol uses 100,000
        seed=42,                 # pass one, or the numbers are not reproducible
        show_progress=True,
        on_error="skip",         # real proteomes contain unscoreable entries
@@ -179,17 +178,17 @@ the options match the ones you computed with.
 
    protein = proteins["IDR1"]
 
-   vector = protein.nardini.vector(seed=42, num_scrambles=10000)
+   vector = protein.nardini.vector(seed=42)
    vector["Frac K+R"]                 # one feature by name
    vector.values                      # the underlying (90,) array
 
    # nearest human GIN grammar, plus whether to believe it
-   record = protein.nardini.gin_cluster(seed=42, num_scrambles=10000)
+   record = protein.nardini.gin_cluster(seed=42)
    print(record["description"], record["is_typical"])
 
    # stack the whole set into one matrix for clustering or a model
    matrix = np.vstack([
-       p.nardini.vector(seed=42, num_scrambles=10000).values
+       p.nardini.vector(seed=42).values
        for p in proteins.values()
    ])
 

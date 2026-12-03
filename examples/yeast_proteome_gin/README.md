@@ -36,7 +36,7 @@ Runtime is under ten minutes on a 16-core laptop: a few seconds for disorder pre
 
 Pab1's second IDR is its proline-rich P domain, the region implicated in its stress-induced condensation, and lands in the Q-patch grammar; Npl3 carries an RGG region, which lands in the glycine-rich grammar. Sup35, the canonical yeast prion, is less clear-cut: its 254-residue IDR spans both the Q/N-rich N domain and the highly charged M domain, and it lands in a grammar of polar and acidic blocks rather than the Q-patch one. None of that was given to the clustering — it works from the 90-dimensional vectors alone.
 
-Comparing the yeast centroids against the bundled human ones (`compare_gin_references()`, which uses the corrected centroids by default) pairs the closest grammars sensibly: the yeast "well-mixed pos-pos, high Iso point, high NCPR" grammar matches human `'Weak positive charge'` at a distance of 1.5, "blocky pos-neg, blocky neg-neg, blocky pol-neg" matches `'Large negative blocks with positive blocks'` at 2.4, and the yeast Q-, S-, T- and K-patch grammars find `'Q-tracts'`, `'S patches'`, `'T patches'` and `'K blocks'`. Overall, though, the mean match distance is 18.2 against a human centroid spacing of 17.8 (our own spacing is 14.7), so by the yardstick the notebook explains, the two clusterings do not coincide: individual grammars are analogous, the partitions as a whole are not.
+Comparing the yeast centroids against the bundled human ones (`compare_gin_references()`, with the corrected human reference) pairs the closest grammars sensibly: the yeast "well-mixed pos-pos, high Iso point, high NCPR" grammar matches human `'Weak positive charge'` at a distance of 1.5, "blocky pos-neg, blocky neg-neg, blocky pol-neg" matches `'Large negative blocks with positive blocks'` at 2.4, and the yeast Q-, S-, T- and K-patch grammars find `'Q-tracts'`, `'S patches'`, `'T patches'` and `'K blocks'`. Overall, though, the mean match distance is 18.2 against a human centroid spacing of 17.8 (our own spacing is 14.7), so by the yardstick the notebook explains, the two clusterings do not coincide: individual grammars are analogous, the partitions as a whole are not.
 
 That comparison is suggestive rather than quantitative: the yeast vectors are z-scored against a yeast background and the human centroids live in human z-score space, so the axes are not strictly commensurate.
 
@@ -53,7 +53,7 @@ from sparrow.nardini.gin import GINReference
 reference = GINReference.load("yeast_gin_clusters.npz")
 
 # score new IDRs against the same background the reference was built in
-vectors = nardini_vectors(my_idrs, background=background, num_scrambles=10000, seed=42)
+vectors = nardini_vectors(my_idrs, background=background, backend=reference.backend, null_method=reference.null_method, seed=42)
 assignment = assign_gin_clusters(vectors, reference=reference)
 
 for record in assignment.records():

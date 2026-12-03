@@ -126,7 +126,6 @@ def test_nardini_result_to_table(table):
     result = nardini_vectors(
         {"a": HUMAN_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
     )
     output = result.to_table()
@@ -142,7 +141,6 @@ def test_nardini_result_vector_and_raw():
     result = nardini_vectors(
         {"a": HUMAN_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
     )
     z = result.vector("a")
@@ -165,7 +163,6 @@ def test_to_dataframe_is_available():
     result = nardini_vectors(
         {"a": HUMAN_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
     )
     frame = result.to_dataframe()
@@ -186,7 +183,7 @@ def test_protein_nardini_accessor_is_cached():
 
 def test_protein_nardini_vector():
     p = Protein(HUMAN_IDR)
-    v = p.nardini.vector(seed=1, num_scrambles=200)
+    v = p.nardini.vector(seed=1)
 
     assert isinstance(v, FeatureVector)
     assert len(v) == 90
@@ -198,17 +195,17 @@ def test_protein_nardini_vector():
 
 def test_protein_nardini_vector_without_background_is_patterning_only():
     p = Protein(HUMAN_IDR)
-    v = p.nardini.vector(background=None, seed=1, num_scrambles=200)
+    v = p.nardini.vector(background=None, seed=1)
     assert len(v) == 36
 
 
 def test_protein_nardini_patterning_needs_no_background():
     p = Protein(HUMAN_IDR)
-    pat = p.nardini.patterning(seed=1, num_scrambles=200)
+    pat = p.nardini.patterning(seed=1)
 
     assert len(pat) == 36
     # and matches the patterning block of the full vector
-    full = p.nardini.vector(seed=1, num_scrambles=200)
+    full = p.nardini.vector(seed=1)
     assert np.allclose(pat.to_numpy(), full.to_numpy()[:36])
 
 
@@ -226,8 +223,8 @@ def test_protein_nardini_composition_raw_and_z():
 
 def test_protein_nardini_results_are_memoized():
     p = Protein(HUMAN_IDR)
-    first = p.nardini.vector(seed=1, num_scrambles=200)
-    second = p.nardini.vector(seed=1, num_scrambles=200)
+    first = p.nardini.vector(seed=1)
+    second = p.nardini.vector(seed=1)
     assert np.array_equal(first.to_numpy(), second.to_numpy())
 
 
@@ -255,7 +252,7 @@ def test_protein_nardini_rejects_bad_background():
 
 def test_protein_gin_cluster():
     p = Protein(HUMAN_IDR)
-    record = p.nardini.gin_cluster(seed=42, num_scrambles=500)
+    record = p.nardini.gin_cluster(seed=42)
 
     assert set(record) == {
         "name",
@@ -279,7 +276,7 @@ def test_protein_gin_cluster_requires_a_background():
 
 def test_human_like_sequence_is_flagged_typical():
     """A real human IDR should pass the typicality screen."""
-    record = Protein(HUMAN_IDR).nardini.gin_cluster(seed=42, num_scrambles=500)
+    record = Protein(HUMAN_IDR).nardini.gin_cluster(seed=42)
 
     assert record["composition_rms_z"] < 2.0
     assert record["n_saturated"] == 0
@@ -288,7 +285,7 @@ def test_human_like_sequence_is_flagged_typical():
 
 def test_extreme_sequence_is_flagged_atypical():
     """A 120-residue poly-Q is far outside the human IDRome."""
-    record = Protein(POLY_Q).nardini.gin_cluster(seed=42, num_scrambles=500)
+    record = Protein(POLY_Q).nardini.gin_cluster(seed=42)
 
     assert record["composition_rms_z"] > 2.0
     assert record["is_typical"] is False
@@ -308,7 +305,7 @@ def test_composition_rms_z_separates_idr_like_from_extreme():
     extreme = ["Q" * 120, "E" * 120, "W" * 120, "LLLIIIVVVMMM" * 10]
 
     def rms(sequence):
-        return Protein(sequence).nardini.gin_cluster(seed=1, num_scrambles=100)["composition_rms_z"]
+        return Protein(sequence).nardini.gin_cluster(seed=1)["composition_rms_z"]
 
     idr_scores = [rms(s) for s in idr_like]
     extreme_scores = [rms(s) for s in extreme]
@@ -318,7 +315,7 @@ def test_composition_rms_z_separates_idr_like_from_extreme():
 
 
 def test_gin_report_mentions_the_caveat_for_extreme_sequences():
-    report = Protein(POLY_Q).nardini.gin_report(seed=42, num_scrambles=500)
+    report = Protein(POLY_Q).nardini.gin_report(seed=42)
 
     assert "CAUTION" in report
     assert "extrapolation" in report
@@ -327,7 +324,7 @@ def test_gin_report_mentions_the_caveat_for_extreme_sequences():
 
 
 def test_gin_report_is_clean_for_typical_sequences():
-    report = Protein(HUMAN_IDR).nardini.gin_report(seed=42, num_scrambles=500)
+    report = Protein(HUMAN_IDR).nardini.gin_report(seed=42)
 
     assert "CAUTION" not in report
     assert "label is usable" in report
@@ -339,17 +336,16 @@ def test_protein_gin_methods_use_the_requested_reference():
     from sparrow.nardini import assign_gin_clusters, load_gin_reference
 
     p = Protein(HUMAN_IDR)
-    vector = p.nardini.vector(seed=42, num_scrambles=500).to_numpy()
-
-    for name in ("corrected", "published"):
+    for name in ("analytical", "corrected", "published"):
+        vector = p.nardini.vector(
+            seed=42, backend=load_gin_reference(name).backend, null_method=load_gin_reference(name).null_method
+        ).to_numpy()
         expected = assign_gin_clusters(vector, reference=name).records()[0]
-        by_name = p.nardini.gin_cluster(seed=42, num_scrambles=500, reference=name)
-        by_object = p.nardini.gin_cluster(seed=42, num_scrambles=500, reference=load_gin_reference(name))
+        by_name = p.nardini.gin_cluster(seed=42, reference=name)
+        by_object = p.nardini.gin_cluster(seed=42, reference=load_gin_reference(name))
 
         assert by_name["distance"] == by_object["distance"] == expected["distance"]
-        assert f"distance to centroid   {expected['distance']:.2f}" in p.nardini.gin_report(
-            seed=42, num_scrambles=500, reference=name
-        )
+        assert f"distance to centroid   {expected['distance']:.2f}" in p.nardini.gin_report(seed=42, reference=name)
 
 
 def test_protein_gin_report_requires_a_background():
@@ -419,11 +415,10 @@ def test_protein_nardini_cache_survives_background_id_reuse():
         letters = "STGQNPEDKRA" if attempt % 2 == 0 else "ILMVFWYAC"
         background = _background_from(letters, attempt)
 
-        got = protein.nardini.vector(background=background, seed=1, num_scrambles=100).to_numpy()
+        got = protein.nardini.vector(background=background, seed=1).to_numpy()
         expected = nardini_vectors(
             {"sequence": HUMAN_IDR},
             background=background,
-            num_scrambles=100,
             seed=1,
         ).zscores[0]
 
@@ -444,7 +439,7 @@ def test_protein_nardini_cache_survives_background_id_reuse():
 def test_patterning_block_is_independent_of_the_background():
     """The premise behind reusing a cached full result for patterning()."""
     p = Protein(HUMAN_IDR)
-    options = dict(seed=1, num_scrambles=300)
+    options = dict(seed=1)
 
     human = p.nardini.vector(background="human", **options).to_numpy()[:36]
     yeast = p.nardini.vector(background="yeast", **options).to_numpy()[:36]
@@ -463,7 +458,7 @@ def test_patterning_reuses_a_cached_full_result(monkeypatch):
     after nardini_proteins() has populated a proteome.
     """
     p = Protein(HUMAN_IDR)
-    options = dict(seed=1, num_scrambles=300)
+    options = dict(seed=1)
 
     expected = p.nardini.vector(background="human", **options).to_numpy()[:36]
 
@@ -478,7 +473,7 @@ def test_patterning_reuses_a_cached_full_result(monkeypatch):
 def test_patterning_still_recomputes_for_different_options(monkeypatch):
     """The reuse must key on the patterning options, not ignore them."""
     p = Protein(HUMAN_IDR)
-    p.nardini.vector(background="human", seed=1, num_scrambles=300)
+    p.nardini.vector(background="human", null_method="scramble", seed=1, num_scrambles=300)
 
     calls = []
     original = nardini_vectors
@@ -489,5 +484,5 @@ def test_patterning_still_recomputes_for_different_options(monkeypatch):
 
     monkeypatch.setattr("sparrow.nardini.vectors.nardini_vectors", counted)
 
-    p.nardini.patterning(seed=1, num_scrambles=400)
+    p.nardini.patterning(null_method="scramble", seed=1, num_scrambles=400)
     assert calls == [400], "a different scramble count must not reuse the cache"

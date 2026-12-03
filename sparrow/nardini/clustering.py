@@ -17,7 +17,7 @@ it onto human ones::
 
     background = build_background("my_idrome.fasta")
     vectors = nardini_vectors("my_idrome.fasta", background=background,
-                              num_scrambles=10000, seed=42)
+                              seed=42)
 
     reference = build_gin_reference(vectors, k=30, seed=0)
     reference.save("my_idrome_grammars.npz")
@@ -78,7 +78,7 @@ import warnings
 import numpy as np
 
 from sparrow.nardini.gin import GIN_CLIP, GINReference
-from sparrow.nardini.patterning import DEFAULT_BACKEND
+from sparrow.nardini.patterning import DEFAULT_BACKEND, _null_method
 from sparrow.sparrow_exceptions import (
     ClusteringQualityWarning,
     SparrowException,
@@ -239,6 +239,7 @@ def build_gin_reference(
     descriptions=None,
     feature_names=None,
     backend=None,
+    null_method=None,
 ):
     """Cluster a set of NARDINI+ vectors into your own GIN-style reference.
 
@@ -303,7 +304,11 @@ def build_gin_reference(
     if hasattr(result, "zscores"):
         vectors = np.atleast_2d(np.asarray(result.zscores, dtype=np.float64))
         names = list(feature_names or result.feature_names)
-        resolved_backend = backend or getattr(result, "backend", DEFAULT_BACKEND)
+        resolved_backend = getattr(result, "backend", DEFAULT_BACKEND)
+        recorded_method = getattr(result, "null_method", "scramble")
+        if backend not in (None, resolved_backend) or null_method not in (None, recorded_method):
+            raise SparrowException("backend and null_method must match the supplied vector metadata")
+        null_method = recorded_method
         num_sequences = len(getattr(result, "names", vectors))
     else:
         vectors = np.atleast_2d(np.asarray(result, dtype=np.float64))
@@ -316,6 +321,7 @@ def build_gin_reference(
         resolved_backend = backend or DEFAULT_BACKEND
         num_sequences = vectors.shape[0]
 
+    null_method = _null_method(resolved_backend, null_method)
     if vectors.shape[1] != len(names):
         raise SparrowException(f"Got {vectors.shape[1]} features but {len(names)} feature names.")
 
@@ -364,6 +370,7 @@ def build_gin_reference(
     metadata = {
         "derived_from": "build_gin_reference",
         "backend": resolved_backend,
+        "null_method": null_method,
         "k": k,
         "clip": None if clip is None else float(abs(clip)),
         "seed": None if seed is None else int(seed),
@@ -386,6 +393,7 @@ def build_gin_reference(
         num_idrs={cluster: int(sizes[cluster]) for cluster in range(k)},
         metadata=metadata,
         backend=resolved_backend,
+        null_method=null_method,
     )
 
 
@@ -457,7 +465,7 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
             f"({len(reference.feature_names)} vs {len(other.feature_names)} "
             "features, or a different feature order)."
         )
-    if reference.backend != other.backend:
+    if reference.backend != other.backend or reference.null_method != other.null_method:
         raise SparrowException(
             f"Cannot compare centroids in '{reference.backend}' space against "
             f"'{other.backend}' space - the statistics are on different scales."

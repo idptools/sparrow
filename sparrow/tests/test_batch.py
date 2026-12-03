@@ -36,7 +36,7 @@ PREDICTION_ABSOLUTE_TOLERANCE = 2e-4
 PREDICTION_NAMES = [f"predictor.{method}" for method in BATCH_METHODS]
 
 # few scrambles, so the NARDINI tests are quick; a seed, so they are reproducible
-NARDINI_ARGUMENTS = {"seed": 1, "num_scrambles": 50}
+NARDINI_ARGUMENTS = {"seed": 1}
 
 # arguments for each name whose method needs some
 ARGUMENTS = {

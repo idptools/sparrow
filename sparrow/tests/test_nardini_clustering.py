@@ -48,7 +48,6 @@ def planted():
     result = nardini_vectors(
         sequences,
         background=load_reference_background("human"),
-        num_scrambles=300,
         seed=1,
     )
     return result, labels
@@ -65,7 +64,6 @@ def diverse():
     return nardini_vectors(
         sequences,
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
     )
 
@@ -194,9 +192,9 @@ def test_reference_records_its_backend(diverse):
     kappa = nardini_vectors(
         {name: sequence for name, sequence in zip(diverse.names, diverse.sequences)},
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
         backend="kappa",
+        num_scrambles=200,
     )
     reference = build_gin_reference(kappa, k=3, seed=0)
     assert reference.backend == "kappa"
@@ -207,9 +205,9 @@ def test_own_backend_assigns_happily(diverse):
     kappa = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
         backend="kappa",
+        num_scrambles=200,
     )
     reference = build_gin_reference(kappa, k=3, seed=0)
 
@@ -221,9 +219,9 @@ def test_kappa_vectors_against_published_centroids_refused(diverse):
     kappa = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
         backend="kappa",
+        num_scrambles=200,
     )
     with pytest.raises(SparrowException, match="different scales"):
         assign_gin_clusters(kappa)
@@ -233,9 +231,9 @@ def test_nardini_vectors_against_a_kappa_reference_refused(diverse):
     kappa = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
         backend="kappa",
+        num_scrambles=200,
     )
     kappa_reference = build_gin_reference(kappa, k=3, seed=0)
 
@@ -388,6 +386,19 @@ def test_reference_save_load_roundtrip(tmp_path, planted):
     assert reference.feature_names == loaded.feature_names
 
 
+@pytest.mark.parametrize(
+    "stored,expected",
+    [(None, "nardini_scramble"), ("nardini", "nardini_scramble"), ("iwd", "iwd_scramble"), ("kappa", "kappa")],
+)
+def test_v1_reference_preserves_historical_null(tmp_path, stored, expected):
+    path = tmp_path / "v1.npz"
+    backend = {} if stored is None else {"backend": stored}
+    np.savez(path, format_version=1, feature_names=["x"], clusters=[0], centroids=[[0.0]], **backend)
+    reference = GINReference.load(path)
+    assert reference.backend == expected.removesuffix("_scramble")
+    assert reference.null_method == "scramble"
+
+
 def test_saved_reference_is_still_usable(tmp_path, planted):
     result, _ = planted
     reference = build_gin_reference(result, k=4, seed=0)
@@ -447,3 +458,8 @@ def test_does_not_warn_with_enough_sequences_per_cluster(planted):
     with warnings.catch_warnings():
         warnings.simplefilter("error", ClusteringQualityWarning)
         build_gin_reference(result, k=4, seed=0)
+
+
+def test_reference_fit_rejects_relabeling_typed_vectors(diverse):
+    with pytest.raises(SparrowException, match="must match"):
+        build_gin_reference(diverse, null_method="scramble")

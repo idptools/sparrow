@@ -1,4 +1,4 @@
-"""NARDINI patterning asymmetries and scramble-based z-scores.
+"""NARDINI patterning asymmetries and permutation z-scores.
 
 This module implements the patterning half of NARDINI: for each residue type and
 each pair of types, quantify how unevenly that type (or pair) is distributed
@@ -46,14 +46,15 @@ construction - so sparrow does not reproduce it.
 It matters for GIN because the published GIN vectors were computed with that
 extra window: they agree with an ``n - b + 2`` recomputation to within Monte Carlo
 noise, and not with ``n - b + 1``. sparrow therefore ships GIN centroids refit to
-the corrected windows and uses them by default - see :mod:`sparrow.nardini.gin`.
+complete windows using analytical moments (default) or sampled moments - see :mod:`sparrow.nardini.gin`.
 
 A feature is only evaluated when the type is abundant enough to be meaningful:
 the whole-sequence fraction must *exceed* ``min_fraction`` (both fractions must,
 for a pair). Features that fail this test are reported as a raw value of 0.0 and
 a z-score of 0.0.
 
-The scramble distribution for each evaluated feature is summarized by fitting a
+NARDINI and ordinary IWD use analytical permutation means and variances.
+For sampled backends the scramble distribution is summarized by fitting a
 three-parameter gamma distribution (shape, location, scale) by maximum
 likelihood, exactly as the reference implementation does, and the z-score uses
 the *fitted* mean and variance rather than the sample moments.
@@ -71,7 +72,7 @@ scrambles per sequence.
 Omega and the pair features are both Das & Pappu's delta, computed from the
 window counts by :func:`sparrow.properties.patterning.window_delta` - the same
 function behind ``kappa_x``, ``delta`` and ``patterning_percentile``. The
-``'kappa'`` and ``'iwd'`` backends also score a whole block of scrambles per
+sampled kappa and IWD backends also score a whole block of scrambles per
 call, so all three backends cost about the same.
 
 Whatever the backend, the observed sequence is scored as a block of one by the
@@ -82,6 +83,7 @@ cannot drift apart.
 import numpy as np
 from scipy import stats
 
+from sparrow.properties._permutation import iwd_moments, window_moments
 from sparrow.nardini.groups import (
     DEFAULT_TYPESET,
     resolve_typeset,
@@ -108,25 +110,27 @@ __all__ = [
 #: The patterning statistic used unless another is requested.
 DEFAULT_BACKEND = "nardini"
 
-#: Available patterning backends, mapped to a one-line summary.
-#:
-#: * ``'nardini'`` - the published NARDINI omega/kappa window asymmetry. This is
-#:   the only backend whose z-scores live in the space the GIN centroids were
-#:   defined in, so it is required for GIN cluster assignment.
-#: * ``'kappa'`` - sparrow's own generalized kappa (``kappa_x``): a closely
-#:   related asymmetry, divided by the delta of the most segregated arrangement
-#:   of the same composition, and bounded 0-1. That divisor depends only on
-#:   composition - which scrambling preserves - so it cancels out of the
-#:   z-score; what remains different is that ``kappa_x`` pads the sequence ends
-#:   (so its windows differ) and caps values at 1. Its z-scores therefore track
-#:   ``'nardini'`` closely without matching it. See the NARDINI guide.
-#: * ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
-#:   ignores ``blob_size`` entirely.
+
 PATTERNING_BACKENDS = {
-    "nardini": "published NARDINI omega/kappa window asymmetry (required for GIN)",
-    "kappa": "sparrow generalized kappa (kappa_x), normalized and bounded 0-1",
-    "iwd": "sparrow inverse-weighted distance (window-size independent)",
+    "nardini": "complete-window NARDINI asymmetry",
+    "iwd": "ordinary inverse-weighted distance",
+    "kappa": "Sparrow generalized kappa",
 }
+
+
+def _null_method(backend, method, num_scrambles=None):
+    if method is None:
+        method = "scramble" if backend == "kappa" else "analytical"
+    if method not in ("analytical", "scramble"):
+        raise SparrowException("null_method must be 'analytical' or 'scramble'")
+    if method == "analytical":
+        if backend == "kappa":
+            raise SparrowException("backend='kappa' requires null_method='scramble'")
+        if num_scrambles is not None:
+            raise SparrowException("num_scrambles requires null_method='scramble'")
+    elif num_scrambles is not None and num_scrambles < 1:
+        raise SparrowException("num_scrambles must be >= 1")
+    return method
 
 
 def resolve_backend(backend):
@@ -657,26 +661,64 @@ def _fit_gamma_moments(column):
     return fitted_mean, fitted_var
 
 
+def _scramble_values(arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed):
+    """Score permutation samples for the historical gamma fit."""
+    n_features = len(pairs)
+    # build the null distribution from scrambles, in memory-bounded blocks
+    rng = np.random.default_rng(seed)
+    scramble_values = np.zeros((num_scrambles, n_features), dtype=np.float64)
+
+    # Permuting into a preallocated C-ordered buffer, rather than letting
+    # rng.permuted allocate: it returns an F-contiguous array when handed a
+    # broadcast view, and downstream row-wise cumsums and FFTs are both slower
+    # and - for the FFT - not bit-reproducible across row counts on a
+    # non-C-contiguous input.
+    scramble_buffer = np.empty((_SCRAMBLE_BLOCK, arrangement.size), dtype=arrangement.dtype)
+
+    done = 0
+    while done < num_scrambles:
+        block = min(_SCRAMBLE_BLOCK, num_scrambles - done)
+
+        # rng.permuted shuffles each row independently by Fisher-Yates, which is
+        # O(n) per row and allocates once. The previous approach - argsort of a
+        # block of uniform randoms - was O(n log n) and allocated two large
+        # temporaries, and was the single largest cost here.
+        permuted = rng.permuted(
+            np.broadcast_to(arrangement, (block, arrangement.size)),
+            axis=1,
+            out=scramble_buffer[:block],
+        )
+
+        scramble_values[done : done + block] = _score_arrangements(
+            permuted, groups, fractions, pairs, evaluated, backend, blob_size
+        )
+        done += block
+
+    return scramble_values
+
+
 def patterning_zscores(
     sequence,
-    num_scrambles=DEFAULT_NUM_SCRAMBLES,
+    num_scrambles=None,
     typeset=DEFAULT_TYPESET,
     blob_size=DEFAULT_BLOB_SIZE,
     min_fraction=DEFAULT_MIN_FRACTION,
     seed=None,
     backend=DEFAULT_BACKEND,
     return_details=False,
+    null_method=None,
 ):
     """Compute patterning z-scores for one sequence.
 
-    The null distribution is built by scrambling the sequence ``num_scrambles``
-    times, so it is specific to this sequence's composition and length. No
-    external background is needed or used.
+    The NARDINI and IWD defaults use population
+    moments for the same fixed composition and ignore seed and scramble count.
 
     Parameters
     ----------
     sequence : str
         Amino acid sequence.
+    null_method : {'analytical', 'scramble'}, optional
+        NARDINI and IWD default to population moments. Kappa supports sampling only.
     num_scrambles : int, optional
         Number of scrambles used for the null distribution. Default 10,000. The
         published protocol uses 100,000; 1,000 is usually adequate for
@@ -709,8 +751,8 @@ def patterning_zscores(
         ``(zscores, details)`` where ``details`` is a dict with keys:
 
         * ``'raw'`` : raw asymmetries for the real sequence
-        * ``'scramble_values'`` : ``(num_scrambles, n_features)`` null values
-        * ``'null_mean'`` / ``'null_var'`` : fitted gamma mean/variance per
+        * ``'scramble_values'`` : ``(num_scrambles, n_features)`` null values, or None for exact moments
+        * ``'null_mean'`` / ``'null_var'`` : null mean/variance per
           feature (NaN for features that were not evaluated)
         * ``'evaluated'`` : boolean mask of features that cleared
           ``min_fraction``
@@ -719,63 +761,55 @@ def patterning_zscores(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``num_scrambles`` is less than 1, or the sequence is too short or
+        If a sampled backend receives fewer than one scramble, or the sequence is too short or
         contains non-standard residues.
 
     Examples
     --------
     >>> from sparrow.nardini.patterning import patterning_zscores
-    >>> z = patterning_zscores("MEEEKKKK" * 6, num_scrambles=200, seed=1)
+    >>> z = patterning_zscores("MEEEKKKK" * 6, seed=1)
     >>> len(z)
     36
     """
-    if num_scrambles < 1:
-        raise SparrowException(f"num_scrambles must be >= 1 (got {num_scrambles})")
-
     backend = resolve_backend(backend)
+    null_method = _null_method(backend, null_method, num_scrambles)
+
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
     n_features = len(pairs)
 
     arrangement = _encode_arrangement(sequence, labels, backend)
     raw = _score_arrangements(arrangement[None, :], groups, fractions, pairs, evaluated, backend, blob_size)[0]
 
-    # build the null distribution from scrambles, in memory-bounded blocks
-    rng = np.random.default_rng(seed)
-    scramble_values = np.zeros((num_scrambles, n_features), dtype=np.float64)
-
-    # Permuting into a preallocated C-ordered buffer, rather than letting
-    # rng.permuted allocate: it returns an F-contiguous array when handed a
-    # broadcast view, and downstream row-wise cumsums and FFTs are both slower
-    # and - for the FFT - not bit-reproducible across row counts on a
-    # non-C-contiguous input.
-    scramble_buffer = np.empty((_SCRAMBLE_BLOCK, arrangement.size), dtype=arrangement.dtype)
-
-    done = 0
-    while done < num_scrambles:
-        block = min(_SCRAMBLE_BLOCK, num_scrambles - done)
-
-        # rng.permuted shuffles each row independently by Fisher-Yates, which is
-        # O(n) per row and allocates once. The previous approach - argsort of a
-        # block of uniform randoms - was O(n log n) and allocated two large
-        # temporaries, and was the single largest cost here.
-        permuted = rng.permuted(
-            np.broadcast_to(arrangement, (block, arrangement.size)),
-            axis=1,
-            out=scramble_buffer[:block],
-        )
-
-        scramble_values[done : done + block] = _score_arrangements(
-            permuted, groups, fractions, pairs, evaluated, backend, blob_size
-        )
-        done += block
-
     null_mean = np.full(n_features, np.nan)
     null_var = np.full(n_features, np.nan)
     zscores = np.zeros(n_features, dtype=np.float64)
 
-    for feature in np.flatnonzero(evaluated):
-        null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])
+    active = np.flatnonzero(evaluated)
+    if null_method == "scramble":
+        if num_scrambles is None:
+            num_scrambles = DEFAULT_NUM_SCRAMBLES
+        scramble_values = _scramble_values(
+            arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed
+        )
+        for feature in active:
+            null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])
+    else:
+        scramble_values = None
+        counts = np.bincount(labels, minlength=len(groups))
+        length = len(labels)
+        if backend == "iwd":
+            marked = np.array(
+                [counts[i] if i == j else counts[i] + counts[j] for i, j in (pairs[f] for f in active)], dtype=int
+            )
+            null_mean[active], null_var[active] = iwd_moments(length, marked)
+        else:
+            for feature in active:
+                i, j = pairs[feature]
+                a = int(counts[i])
+                b = length - a if i == j else int(counts[j])
+                null_mean[feature], null_var[feature] = window_moments(min(a, b), max(a, b), length, blob_size)
 
+    for feature in active:
         # a raw value of exactly zero means a perfectly uniform arrangement;
         # report 0 rather than a spurious z-score, matching the reference
         # implementation
@@ -798,5 +832,6 @@ def patterning_zscores(
         "type_fractions": fractions,
         "feature_names": patterning_feature_names(typeset),
         "backend": backend,
+        "null_method": null_method,
     }
     return zscores, details

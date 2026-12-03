@@ -55,7 +55,7 @@ dicts:
            "FCR",
            {"charge_at_pH": {"pH": 6.0}},
            {"linear_sequence_profile": {"mode": "NCPR", "window_size": 9}},
-           {"nardini.vector": {"seed": 42, "num_scrambles": 10000}},
+           {"nardini.vector": {"seed": 42}},
        ],
        n_processes=8,
        show_progress=True,
@@ -63,7 +63,7 @@ dicts:
 
    p = proteins["IDR1"]
    p.charge_at_pH(pH=6.0)                         # already computed
-   p.nardini.vector(seed=42, num_scrambles=10000) # already computed
+   p.nardini.vector(seed=42) # already computed
    p.charge_at_pH(pH=7.0)                         # computed now
 
 ``names`` can also be one dict, in which a name mapped to ``None`` uses its

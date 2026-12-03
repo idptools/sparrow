@@ -7,11 +7,11 @@ once, up front, and afterwards ``p.nardini.vector(...)`` is free::
 
     from sparrow.nardini import nardini_proteins
 
-    proteins = nardini_proteins(idr_sequences, num_scrambles=10000, seed=42,
+    proteins = nardini_proteins(idr_sequences, seed=42,
                                 show_progress=True)
 
-    proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)   # cached, instant
-    proteins["IDR1"].nardini.gin_cluster(seed=42, num_scrambles=10000)
+    proteins["IDR1"].nardini.vector(seed=42)   # cached, instant
+    proteins["IDR1"].nardini.gin_cluster(seed=42)
 
 Input and output shapes match: pass a dict and you get a dict back with the same
 keys, pass a list and you get a list in the same order. Sequences become new
@@ -50,7 +50,6 @@ from sparrow.nardini.patterning import (
     DEFAULT_BACKEND,
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
-    DEFAULT_NUM_SCRAMBLES,
 )
 from sparrow.nardini.protein_interface import DEFAULT_REFERENCE
 from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
@@ -180,6 +179,7 @@ def _slice(result, index):
         raw_patterning=result.raw_patterning[index : index + 1],
         raw_composition=result.raw_composition[index : index + 1],
         backend=result.backend,
+        null_method=result.null_method,
     )
 
 
@@ -330,7 +330,7 @@ def score_in_parallel(
 def nardini_proteins(
     sequences,
     background=DEFAULT_REFERENCE,
-    num_scrambles=DEFAULT_NUM_SCRAMBLES,
+    num_scrambles=None,
     seed=None,
     typeset="8",
     blob_size=DEFAULT_BLOB_SIZE,
@@ -341,6 +341,7 @@ def nardini_proteins(
     start_method=None,
     show_progress=False,
     on_error="raise",
+    null_method=None,
 ):
     """Compute NARDINI+ vectors for many sequences in parallel.
 
@@ -360,6 +361,8 @@ def nardini_proteins(
         same default as :attr:`~sparrow.protein.Protein.nardini`, so that a later
         ``p.nardini.vector()`` with no arguments hits the cached result. Pass your
         own for a non-human proteome, or None for patterning features only.
+    null_method : {'analytical', 'scramble'}, optional
+        NARDINI and IWD default to population moments. Kappa supports sampling only.
     num_scrambles : int, optional
         Scrambles per sequence for the patterning null. Default 10,000. This is
         the main cost lever and the cost is linear in it.
@@ -426,9 +429,9 @@ def nardini_proteins(
     --------
     >>> proteins = nardini_proteins(                        # doctest: +SKIP
     ...     {"IDR1": "MEEEKKK...", "IDR2": "QQQQNNN..."},
-    ...     num_scrambles=10000, seed=42, show_progress=True,
+    ...     seed=42, show_progress=True,
     ... )
-    >>> proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)["Frac K+R"]
+    >>> proteins["IDR1"].nardini.vector(seed=42)["Frac K+R"]
     ...                                                     # doctest: +SKIP
 
     See Also
@@ -448,6 +451,7 @@ def nardini_proteins(
         "blob_size": blob_size,
         "min_fraction": min_fraction,
         "backend": backend,
+        "null_method": null_method,
     }
 
     # resolve the background once, here: workers get a small pickled object

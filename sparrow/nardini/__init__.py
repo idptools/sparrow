@@ -27,7 +27,6 @@ background that ships with sparrow, or build one from your own set of IDRs:
     result = nardini_vectors(
         "my_idrs.fasta",
         background=background,
-        num_scrambles=10000,
         seed=42,
     )
 
@@ -53,11 +52,10 @@ This maps each sequence onto one of the 30 human GIN grammars. It needs the full
 in human NARDINI+ z-score space, ``load_reference_background('human')`` is the
 background to use for results comparable to the published ones.
 
-The default centroids are the published clusters refit to sparrow's patterning
-windows, which drop a trailing partial window that the published vectors
-included (see :mod:`sparrow.nardini.patterning`). Pass ``reference='published'``
-for the centroids exactly as published; :mod:`sparrow.nardini.gin` explains the
-difference, which changes about 3% of cluster calls.
+The default human centroids use complete windows and analytical permutation
+moments. The historical complete-window refit is available as
+``reference='corrected'``, and the original centroids as ``reference='published'``.
+See :mod:`sparrow.nardini.gin` for the score space of each reference.
 
 **4. For a whole proteome, compute in parallel**
 
@@ -65,10 +63,10 @@ difference, which changes about 3% of cluster calls.
 
     from sparrow.nardini import nardini_proteins
 
-    proteins = nardini_proteins(idr_sequences, num_scrambles=10000, seed=42,
+    proteins = nardini_proteins(idr_sequences, seed=42,
                                 show_progress=True)
 
-    proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)   # cached
+    proteins["IDR1"].nardini.vector(seed=42)   # cached
 
 :func:`~sparrow.nardini.batch.nardini_proteins` takes sequences or
 :class:`~sparrow.protein.Protein` objects and returns Protein objects with the
@@ -113,6 +111,9 @@ The 36 patterning features can be computed three ways, selected with ``backend``
   maximally-segregated sequence and bounded 0-1.
 * ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
   ignores ``blob_size``.
+
+NARDINI and IWD use exact permutation moments by default. Select
+``null_method="scramble"`` for historical gamma-fit scores.
 
 .. code-block:: python
 

@@ -124,7 +124,6 @@ def test_reference_background_works_end_to_end():
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
     )
     assert result.zscores.shape == (1, 90)
@@ -161,10 +160,10 @@ def test_gin_reference_is_cached():
     assert load_gin_reference("published") is load_gin_reference(" Published ")
 
 
-def test_both_human_references_are_bundled():
-    assert set(GIN_REFERENCES) == {"corrected", "published"}
-    assert DEFAULT_GIN_REFERENCE == "corrected"
-    assert load_gin_reference() is load_gin_reference("corrected")
+def test_human_references_are_bundled():
+    assert set(GIN_REFERENCES) == {"analytical", "corrected", "published"}
+    assert DEFAULT_GIN_REFERENCE == "analytical"
+    assert load_gin_reference() is load_gin_reference("analytical")
     assert load_gin_reference() is not load_gin_reference("published")
 
 
@@ -232,7 +231,7 @@ def test_gin_cluster_definitions_as_dataframe():
 def test_gin_cluster_definitions_follow_the_requested_reference():
     """The published counts are the paper's; the default is the corrected recount."""
     assert gin_cluster_definitions(reference="published")[7]["num_idrs"] == 763
-    assert gin_cluster_definitions() == load_gin_reference("corrected").definitions()
+    assert gin_cluster_definitions() == load_gin_reference("analytical").definitions()
 
 
 def test_gin_reference_describe():
@@ -261,14 +260,26 @@ def gin_result():
     return nardini_vectors(
         sequences,
         background=load_reference_background("human"),
-        num_scrambles=2000,
         seed=42,
     )
 
 
+@pytest.fixture(scope="module")
+def scramble_result(gin_result):
+    return nardini_vectors(
+        dict(zip(gin_result.names, gin_result.sequences)),
+        background=load_reference_background("human"),
+        null_method="scramble",
+        num_scrambles=200,
+        seed=1,
+    )
+
+
 @pytest.mark.parametrize("name", sorted(GIN_REFERENCES))
-def test_assignment_matches_reference_implementation(gin_result, name):
+def test_assignment_matches_reference_implementation(gin_result, scramble_result, name):
     reference = load_gin_reference(name)
+    if reference.null_method != gin_result.null_method:
+        gin_result = scramble_result
     assignment = assign_gin_clusters(gin_result, reference=name)
 
     for index in range(len(gin_result)):
@@ -285,8 +296,10 @@ def test_assignment_matches_reference_implementation(gin_result, name):
 
 
 @pytest.mark.parametrize("name", sorted(GIN_REFERENCES))
-def test_assignment_places_designed_sequences_in_matching_clusters(gin_result, name):
+def test_assignment_places_designed_sequences_in_matching_clusters(gin_result, scramble_result, name):
     """A D/E tract should land in 'D/E-tracts', a Q tract in 'Q-tracts', etc."""
+    if load_gin_reference(name).null_method != gin_result.null_method:
+        gin_result = scramble_result
     frame = assign_gin_clusters(gin_result, reference=name).to_dataframe()
 
     assert frame.loc["de_tract", "description"] == "D/E-tracts"
@@ -355,8 +368,9 @@ def test_assignment_via_result_convenience_method(gin_result):
     assert np.allclose(direct.separations, convenience.separations)
 
 
-def test_reference_can_be_given_by_name(gin_result):
+def test_reference_can_be_given_by_name(scramble_result):
     """A bundled reference's name and the reference object must be interchangeable."""
+    gin_result = scramble_result
     by_name = assign_gin_clusters(gin_result, reference="published")
     by_object = assign_gin_clusters(gin_result, reference=load_gin_reference("published"))
     via_result = gin_result.gin_clusters(reference="published")
@@ -364,7 +378,9 @@ def test_reference_can_be_given_by_name(gin_result):
     assert by_name.reference is load_gin_reference("published")
     assert np.array_equal(by_name.all_distances, by_object.all_distances)
     assert np.array_equal(by_name.all_distances, via_result.all_distances)
-    assert not np.array_equal(by_name.all_distances, assign_gin_clusters(gin_result).all_distances)
+    assert not np.array_equal(
+        by_name.all_distances, assign_gin_clusters(gin_result, reference="corrected").all_distances
+    )
 
 
 def test_ranked_clusters(gin_result):
@@ -387,7 +403,7 @@ def test_ranked_clusters_by_index_and_unknown_name(gin_result):
 
 
 def test_assignment_requires_composition_block():
-    patterning_only = nardini_vectors({"a": NOTEBOOK_IDR}, num_scrambles=100, seed=1)
+    patterning_only = nardini_vectors({"a": NOTEBOOK_IDR}, seed=1)
     assert not patterning_only.has_composition
 
     with pytest.raises(SparrowException, match="full 90-feature"):
@@ -402,8 +418,10 @@ def test_assignment_rejects_wrong_width():
         assign_gin_clusters(np.zeros((2, 36)))
 
 
-@pytest.mark.parametrize("backend", ["kappa", "iwd"])
-def test_assignment_rejects_non_nardini_backend(backend):
+@pytest.mark.parametrize(
+    "backend,method", [("kappa", "scramble"), ("iwd", "analytical"), ("nardini", "scramble"), ("iwd", "scramble")]
+)
+def test_assignment_rejects_non_nardini_backend(backend, method):
     """The bundled centroids live in NARDINI omega/kappa space and nothing else.
 
     Assigning a kappa_x or IWD vector against them would silently return
@@ -417,9 +435,9 @@ def test_assignment_rejects_non_nardini_backend(backend):
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
         backend=backend,
+        null_method=method,
     )
     assert result.has_composition  # the failure must be about the backend
 
@@ -429,7 +447,6 @@ def test_assignment_rejects_non_nardini_backend(backend):
         message = str(info.value)
         assert f"'{backend}' vector" in message
         assert "'nardini' space" in message
-        assert "bundled GIN references are 'nardini'" in message
         # and it says how to proceed, either way
         assert "build_gin_reference()" in message
 
@@ -438,7 +455,6 @@ def test_assignment_accepts_the_nardini_backend_explicitly():
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
         backend="nardini",
     )
@@ -472,7 +488,7 @@ def test_assignment_repr(gin_result):
 
 
 def test_assignment_is_deterministic_given_a_seed():
-    kwargs = dict(background=load_reference_background("human"), num_scrambles=200, seed=5)
+    kwargs = dict(background=load_reference_background("human"), seed=5)
     a = nardini_vectors({"x": NOTEBOOK_IDR}, **kwargs).gin_clusters()
     b = nardini_vectors({"x": NOTEBOOK_IDR}, **kwargs).gin_clusters()
 
