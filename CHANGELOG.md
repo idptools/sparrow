@@ -6,7 +6,7 @@ All notable changes to SPARROW are documented here.
 
 ### Analytical permutation moments for NARDINI and ordinary IWD
 
-The `nardini` and `iwd` backends now standardize the existing raw scores with fixed-composition population moments. The new default human GIN reference, `analytical`, uses this scoring convention. To reproduce previous Sparrow results, select `nardini_scramble` with the `corrected` reference, or `iwd_scramble` for sampled IWD. `sparrow.properties.iwd_zscore()` provides the same analytical IWD calculation for any target residue set.
+The `nardini` and `iwd` backends now standardize the existing raw scores with fixed-composition population moments. The new default human GIN reference, `analytical`, uses this scoring convention. To reproduce previous Sparrow results, set `null_method="scramble"` and use the `corrected` reference for historical GIN assignments. `sparrow.properties.iwd_zscore()` provides the same analytical IWD calculation for any target residue set.
 
 ### Added — `Protein.predictor.pLDDT2()`, sparrow's own pLDDT network
 

@@ -27,7 +27,6 @@ background that ships with sparrow, or build one from your own set of IDRs:
     result = nardini_vectors(
         "my_idrs.fasta",
         background=background,
-        num_scrambles=10000,
         seed=42,
     )
 
@@ -65,10 +64,10 @@ difference, which changes about 3% of cluster calls.
 
     from sparrow.nardini import nardini_proteins
 
-    proteins = nardini_proteins(idr_sequences, num_scrambles=10000, seed=42,
+    proteins = nardini_proteins(idr_sequences, seed=42,
                                 show_progress=True)
 
-    proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)   # cached
+    proteins["IDR1"].nardini.vector(seed=42)   # cached
 
 :func:`~sparrow.nardini.batch.nardini_proteins` takes sequences or
 :class:`~sparrow.protein.Protein` objects and returns Protein objects with the
@@ -115,7 +114,7 @@ The 36 patterning features can be computed three ways, selected with ``backend``
   ignores ``blob_size``.
 
 NARDINI and IWD use exact permutation moments by default. Select
-``'nardini_scramble'`` or ``'iwd_scramble'`` for historical gamma-fit scores.
+``null_method="scramble"`` for historical gamma-fit scores.
 
 .. code-block:: python
 

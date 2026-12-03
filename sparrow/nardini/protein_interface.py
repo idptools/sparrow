@@ -62,8 +62,7 @@ from sparrow.nardini.patterning import (
     DEFAULT_BACKEND,
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
-    DEFAULT_NUM_SCRAMBLES,
-    _BACKENDS,
+    _null_method,
     resolve_backend,
 )
 from sparrow.sparrow_exceptions import SparrowException
@@ -186,7 +185,7 @@ class ProteinNardini:
         return f"ProteinNardini|L = {len(self.__protein)}"
 
     @staticmethod
-    def _cache_key(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend):
+    def _cache_key(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method=None):
         """The memoization key for one set of options.
 
         Shared with :func:`sparrow.nardini.batch.nardini_proteins`, which computes
@@ -194,7 +193,8 @@ class ProteinNardini:
         a precomputed result would be invisible and get recomputed.
         """
         backend = resolve_backend(backend)
-        if not _BACKENDS[backend].samples_null:
+        null_method = _null_method(backend, null_method, num_scrambles)
+        if null_method == "analytical":
             num_scrambles = seed = None
         return (
             _background_key(background),
@@ -204,6 +204,7 @@ class ProteinNardini:
             blob_size,
             min_fraction,
             backend,
+            null_method,
         )
 
     def _store(self, result, **options):
@@ -224,7 +225,7 @@ class ProteinNardini:
         """
         self.__cache[self._cache_key(**options)] = result
 
-    def _patterning_result(self, num_scrambles, seed, typeset, blob_size, min_fraction, backend):
+    def _patterning_result(self, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method=None):
         """A result whose patterning block matches these options, at any background.
 
         The patterning half is z-scored against scrambles of the sequence itself and
@@ -238,12 +239,12 @@ class ProteinNardini:
         ``patterning()`` would key on ``background=None``, miss, and re-run hours of
         scrambling that had already been done.
         """
-        wanted = self._cache_key(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend)[1:]
+        wanted = self._cache_key(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)[1:]
         for key, cached in self.__cache.items():
             if key[1:] == wanted:
                 return cached
 
-        return self._result(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend)
+        return self._result(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
 
     def _result(
         self,
@@ -254,11 +255,12 @@ class ProteinNardini:
         blob_size,
         min_fraction,
         backend,
+        null_method=None,
     ):
         """Compute (and cache) the underlying NardiniResult for one option set."""
         from sparrow.nardini.vectors import nardini_vectors
 
-        key = self._cache_key(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend)
+        key = self._cache_key(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
         if key not in self.__cache:
             self.__cache[key] = nardini_vectors(
                 {"sequence": self.__protein.sequence},
@@ -269,6 +271,7 @@ class ProteinNardini:
                 blob_size=blob_size,
                 min_fraction=min_fraction,
                 backend=backend,
+                null_method=null_method,
             )
         return self.__cache[key]
 
@@ -277,13 +280,14 @@ class ProteinNardini:
     def vector(
         self,
         background=DEFAULT_REFERENCE,
-        num_scrambles=DEFAULT_NUM_SCRAMBLES,
+        num_scrambles=None,
         seed=None,
         raw=False,
         typeset="8",
         blob_size=DEFAULT_BLOB_SIZE,
         min_fraction=DEFAULT_MIN_FRACTION,
         backend=DEFAULT_BACKEND,
+        null_method=None,
     ):
         """Return the full NARDINI+ feature vector for this protein.
 
@@ -298,6 +302,8 @@ class ProteinNardini:
             :class:`~sparrow.nardini.background.NardiniBackground`, or None to
             omit the compositional block and return only the 36 patterning
             features.
+        null_method : {'analytical', 'scramble'}, optional
+            NARDINI and IWD default to population moments. Kappa supports sampling only.
         num_scrambles : int, optional
             Scrambles used for the patterning null distribution. Default 10,000.
         seed : int or None, optional
@@ -327,20 +333,21 @@ class ProteinNardini:
         >>> v.to_numpy().shape                         # doctest: +SKIP
         (90,)
         """
-        result = self._result(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend)
+        result = self._result(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
         vector = result.vector(0, raw=raw)
         vector.label = "sequence"
         return vector
 
     def patterning(
         self,
-        num_scrambles=DEFAULT_NUM_SCRAMBLES,
+        num_scrambles=None,
         seed=None,
         raw=False,
         typeset="8",
         blob_size=DEFAULT_BLOB_SIZE,
         min_fraction=DEFAULT_MIN_FRACTION,
         backend=DEFAULT_BACKEND,
+        null_method=None,
     ):
         """Return only the patterning half of the NARDINI+ vector.
 
@@ -368,7 +375,7 @@ class ProteinNardini:
         """
         from sparrow.nardini.table import FeatureVector
 
-        result = self._patterning_result(num_scrambles, seed, typeset, blob_size, min_fraction, backend)
+        result = self._patterning_result(num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
         values = result.raw_patterning[0] if raw else result.patterning_zscores[0]
         # values is a row of the cached result, so the vector gets a copy of it
         return FeatureVector(copy_of(values), result.patterning_feature_names, label="patterning")
@@ -491,6 +498,7 @@ class ProteinNardini:
 
         from sparrow.nardini.gin import _resolve_reference
 
+        reference = _resolve_reference(reference)
         return {
             "background": background,
             "num_scrambles": num_scrambles,
@@ -498,7 +506,8 @@ class ProteinNardini:
             "typeset": "8",
             "blob_size": DEFAULT_BLOB_SIZE,
             "min_fraction": DEFAULT_MIN_FRACTION,
-            "backend": _resolve_reference(reference).backend,
+            "backend": reference.backend,
+            "null_method": reference.null_method,
         }
 
     @classmethod
@@ -532,7 +541,15 @@ class ProteinNardini:
             If ``method`` is not a NARDINI method, or a GIN method is given no
             background.
         """
-        patterning_options = ("num_scrambles", "seed", "typeset", "blob_size", "min_fraction", "backend")
+        patterning_options = (
+            "num_scrambles",
+            "seed",
+            "typeset",
+            "blob_size",
+            "min_fraction",
+            "backend",
+            "null_method",
+        )
         if method == "vector":
             return {"background": arguments["background"]} | {name: arguments[name] for name in patterning_options}
         if method == "patterning":
@@ -548,7 +565,7 @@ class ProteinNardini:
     def gin_cluster(
         self,
         background=DEFAULT_REFERENCE,
-        num_scrambles=DEFAULT_NUM_SCRAMBLES,
+        num_scrambles=None,
         seed=None,
         reference=None,
     ):
@@ -604,7 +621,7 @@ class ProteinNardini:
     def gin_report(
         self,
         background=DEFAULT_REFERENCE,
-        num_scrambles=DEFAULT_NUM_SCRAMBLES,
+        num_scrambles=None,
         seed=None,
         n_alternatives=3,
         reference=None,

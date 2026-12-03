@@ -63,9 +63,9 @@ those are different statistics on different scales. For example::
 
     background = load_reference_background("human")
     result = nardini_vectors("my_idrs.fasta", background=background,
-                             num_scrambles=10000, seed=42)
+                             seed=42)
     assign_gin_clusters(result)  # analytical centroids
-    sampled = nardini_vectors("my_idrs.fasta", background=background, backend="nardini_scramble", seed=42)
+    sampled = nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)
     assign_gin_clusters(sampled, reference="published")
 
 The assignment procedure, following the reference implementation:
@@ -152,7 +152,7 @@ import numpy as np
 
 from sparrow.nardini.composition import COMPOSITION_FEATURE_NAMES
 from sparrow.nardini.groups import patterning_feature_names
-from sparrow.nardini.patterning import DEFAULT_BACKEND
+from sparrow.nardini.patterning import DEFAULT_BACKEND, _null_method
 from sparrow.sparrow_exceptions import SparrowException
 
 __all__ = [
@@ -195,7 +195,7 @@ GIN_REFERENCES = {
 DEFAULT_GIN_REFERENCE = "analytical"
 
 #: On-disk format version for GINReference.save / .load
-_REFERENCE_FORMAT_VERSION = 2
+_REFERENCE_FORMAT_VERSION = 3
 
 #: Bundled ``(centroid file, cluster definition file)`` for each reference.
 _REFERENCE_FILES = {
@@ -217,8 +217,10 @@ _REFERENCE_FILES = {
 def _archive_backend(data):
     backend = str(data["backend"]) if "backend" in data.files else "nardini"
     if ("format_version" not in data.files or int(data["format_version"]) < 2) and backend in ("nardini", "iwd"):
-        return backend + "_scramble"
-    return backend
+        return backend, "scramble"
+    if backend.endswith("_scramble"):
+        return backend.removesuffix("_scramble"), "scramble"
+    return backend, _null_method(backend, str(data["null_method"]) if "null_method" in data.files else None)
 
 
 class GINReference:
@@ -260,6 +262,7 @@ class GINReference:
         num_idrs=None,
         metadata=None,
         backend=DEFAULT_BACKEND,
+        null_method=None,
     ):
         self.feature_names = tuple(str(name) for name in feature_names)
         self.clusters = np.asarray(clusters, dtype=int)
@@ -268,6 +271,7 @@ class GINReference:
         self.num_idrs = dict(num_idrs or {})
         self.metadata = dict(metadata or {})
         self.backend = str(backend)
+        self.null_method = _null_method(self.backend, null_method)
 
         if self.centroids.shape != (self.clusters.size, len(self.feature_names)):
             raise SparrowException(
@@ -318,6 +322,7 @@ class GINReference:
             clusters=self.clusters,
             centroids=self.centroids,
             backend=np.asarray(self.backend),
+            null_method=np.asarray(self.null_method),
             format_version=np.asarray(_REFERENCE_FORMAT_VERSION),
             # JSON rather than pickled dicts, so the archive loads with
             # allow_pickle=False. Integer keys become strings and are restored.
@@ -362,6 +367,7 @@ class GINReference:
             def load_json(key):
                 return json.loads(str(data[key])) if key in data.files else {}
 
+            backend, null_method = _archive_backend(data)
             return cls(
                 feature_names=[str(name) for name in data["feature_names"]],
                 clusters=data["clusters"],
@@ -369,7 +375,8 @@ class GINReference:
                 descriptions={int(k): v for k, v in load_json("descriptions_json").items()},
                 num_idrs={int(k): v for k, v in load_json("num_idrs_json").items()},
                 metadata=load_json("metadata_json"),
-                backend=_archive_backend(data),
+                backend=backend,
+                null_method=null_method,
             )
 
     # .................................................................
@@ -517,7 +524,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         )
 
     with np.load(centroid_path, allow_pickle=False) as data:
-        backend = _archive_backend(data)
+        backend, null_method = _archive_backend(data)
         feature_names = [str(x) for x in data["feature_names"].tolist()]
         clusters = np.asarray(data["clusters"], dtype=int)
         centroids = np.asarray(data["centroids"], dtype=np.float64)
@@ -546,6 +553,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         descriptions=descriptions,
         num_idrs=num_idrs,
         backend=backend,
+        null_method=null_method,
         metadata=metadata,
     )
     _REFERENCE_CACHE[key] = reference
@@ -830,7 +838,7 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     ... )
     >>> background = load_reference_background("human")          # doctest: +SKIP
     >>> result = nardini_vectors("my_idrs.fasta", background=background,
-    ...                          num_scrambles=10000, seed=42)   # doctest: +SKIP
+    ...                          seed=42)   # doctest: +SKIP
     >>> assign_gin_clusters(result).to_dataframe()               # doctest: +SKIP
     """
     reference = _resolve_reference(reference)
@@ -852,15 +860,15 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         # why assigning a 'kappa' vector against them is refused - but a reference
         # you built yourself from 'kappa' vectors accepts them happily.
         backend = getattr(result, "backend", DEFAULT_BACKEND)
-        if backend != reference.backend:
+        if backend != reference.backend or result.null_method != reference.null_method:
             hint = (
                 "Recompute with nardini_vectors(..., "
-                f"backend='{reference.backend}'), or build a reference in "
+                f"backend='{reference.backend}', null_method='{reference.null_method}'), or build a reference in "
                 f"'{backend}' space with build_gin_reference()."
             )
             raise SparrowException(
                 f"Cannot assign a '{backend}' vector against centroids defined in "
-                f"'{reference.backend}' space - the two statistics are on "
+                f"'{reference.backend}' space (vector null: {result.null_method}, reference null: {reference.null_method}) - the scores are on "
                 f"different scales, so the labels would be meaningless. " + hint
             )
 

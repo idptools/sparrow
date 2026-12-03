@@ -72,15 +72,13 @@ scrambles per sequence.
 Omega and the pair features are both Das & Pappu's delta, computed from the
 window counts by :func:`sparrow.properties.patterning.window_delta` - the same
 function behind ``kappa_x``, ``delta`` and ``patterning_percentile``. The
-``'kappa'`` and ``'iwd_scramble'`` backends also score a whole block of scrambles per
+sampled kappa and IWD backends also score a whole block of scrambles per
 call, so all three backends cost about the same.
 
 Whatever the backend, the observed sequence is scored as a block of one by the
 same function that scores its scrambles, so the value and its null distribution
 cannot drift apart.
 """
-
-from typing import NamedTuple
 
 import numpy as np
 from scipy import stats
@@ -113,22 +111,26 @@ __all__ = [
 DEFAULT_BACKEND = "nardini"
 
 
-class _Backend(NamedTuple):
-    statistic: str
-    samples_null: bool
-    description: str
-
-
-_BACKENDS = {
-    "nardini": _Backend("nardini", False, "NARDINI window asymmetry with population moments"),
-    "iwd": _Backend("iwd", False, "ordinary inverse-weighted distance with population moments"),
-    "kappa": _Backend("kappa", True, "Sparrow generalized kappa with scramble-fit moments"),
-    "nardini_scramble": _Backend("nardini", True, "NARDINI asymmetry with historical scramble-fit moments"),
-    "iwd_scramble": _Backend("iwd", True, "ordinary IWD with historical scramble-fit moments"),
+PATTERNING_BACKENDS = {
+    "nardini": "complete-window NARDINI asymmetry",
+    "iwd": "ordinary inverse-weighted distance",
+    "kappa": "Sparrow generalized kappa",
 }
 
-#: Available patterning backends, mapped to a one-line summary.
-PATTERNING_BACKENDS = {name: spec.description for name, spec in _BACKENDS.items()}
+
+def _null_method(backend, method, num_scrambles=None):
+    if method is None:
+        method = "scramble" if backend == "kappa" else "analytical"
+    if method not in ("analytical", "scramble"):
+        raise SparrowException("null_method must be 'analytical' or 'scramble'")
+    if method == "analytical":
+        if backend == "kappa":
+            raise SparrowException("backend='kappa' requires null_method='scramble'")
+        if num_scrambles is not None:
+            raise SparrowException("num_scrambles requires null_method='scramble'")
+    elif num_scrambles is not None and num_scrambles < 1:
+        raise SparrowException("num_scrambles must be >= 1")
+    return method
 
 
 def resolve_backend(backend):
@@ -154,7 +156,7 @@ def resolve_backend(backend):
     """
     key = str(backend).strip().lower()
 
-    if key not in _BACKENDS:
+    if key not in PATTERNING_BACKENDS:
         raise SparrowException(
             f"Unknown patterning backend '{backend}'. Must be one of {sorted(PATTERNING_BACKENDS)}."
         )
@@ -567,7 +569,7 @@ def patterning_values(
     >>> len(values)
     36
     """
-    backend = _BACKENDS[resolve_backend(backend)].statistic
+    backend = resolve_backend(backend)
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
 
     observed = _encode_arrangement(sequence, labels, backend)[None, :]
@@ -697,13 +699,14 @@ def _scramble_values(arrangement, groups, fractions, pairs, evaluated, backend, 
 
 def patterning_zscores(
     sequence,
-    num_scrambles=DEFAULT_NUM_SCRAMBLES,
+    num_scrambles=None,
     typeset=DEFAULT_TYPESET,
     blob_size=DEFAULT_BLOB_SIZE,
     min_fraction=DEFAULT_MIN_FRACTION,
     seed=None,
     backend=DEFAULT_BACKEND,
     return_details=False,
+    null_method=None,
 ):
     """Compute patterning z-scores for one sequence.
 
@@ -714,6 +717,8 @@ def patterning_zscores(
     ----------
     sequence : str
         Amino acid sequence.
+    null_method : {'analytical', 'scramble'}, optional
+        NARDINI and IWD default to population moments. Kappa supports sampling only.
     num_scrambles : int, optional
         Number of scrambles used for the null distribution. Default 10,000. The
         published protocol uses 100,000; 1,000 is usually adequate for
@@ -762,30 +767,29 @@ def patterning_zscores(
     Examples
     --------
     >>> from sparrow.nardini.patterning import patterning_zscores
-    >>> z = patterning_zscores("MEEEKKKK" * 6, num_scrambles=200, seed=1)
+    >>> z = patterning_zscores("MEEEKKKK" * 6, seed=1)
     >>> len(z)
     36
     """
     backend = resolve_backend(backend)
-    spec = _BACKENDS[backend]
-    statistic = spec.statistic
-    if spec.samples_null and num_scrambles < 1:
-        raise SparrowException(f"num_scrambles must be >= 1 (got {num_scrambles})")
+    null_method = _null_method(backend, null_method, num_scrambles)
 
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
     n_features = len(pairs)
 
-    arrangement = _encode_arrangement(sequence, labels, statistic)
-    raw = _score_arrangements(arrangement[None, :], groups, fractions, pairs, evaluated, statistic, blob_size)[0]
+    arrangement = _encode_arrangement(sequence, labels, backend)
+    raw = _score_arrangements(arrangement[None, :], groups, fractions, pairs, evaluated, backend, blob_size)[0]
 
     null_mean = np.full(n_features, np.nan)
     null_var = np.full(n_features, np.nan)
     zscores = np.zeros(n_features, dtype=np.float64)
 
     active = np.flatnonzero(evaluated)
-    if spec.samples_null:
+    if null_method == "scramble":
+        if num_scrambles is None:
+            num_scrambles = DEFAULT_NUM_SCRAMBLES
         scramble_values = _scramble_values(
-            arrangement, groups, fractions, pairs, evaluated, statistic, blob_size, num_scrambles, seed
+            arrangement, groups, fractions, pairs, evaluated, backend, blob_size, num_scrambles, seed
         )
         for feature in active:
             null_mean[feature], null_var[feature] = _fit_gamma_moments(scramble_values[:, feature])
@@ -793,7 +797,7 @@ def patterning_zscores(
         scramble_values = None
         counts = np.bincount(labels, minlength=len(groups))
         length = len(labels)
-        if statistic == "iwd":
+        if backend == "iwd":
             marked = np.array(
                 [counts[i] if i == j else counts[i] + counts[j] for i, j in (pairs[f] for f in active)], dtype=int
             )
@@ -828,5 +832,6 @@ def patterning_zscores(
         "type_fractions": fractions,
         "feature_names": patterning_feature_names(typeset),
         "backend": backend,
+        "null_method": null_method,
     }
     return zscores, details

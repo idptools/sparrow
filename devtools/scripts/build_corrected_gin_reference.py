@@ -199,7 +199,7 @@ def compute_vectors(names: list[str], sequences: list[str], num_scrambles: np.nd
         result = nardini_vectors(
             {names[row]: sequences[row] for row in rows},
             background=background,
-            backend="nardini_scramble",
+            null_method="scramble",
             num_scrambles=int(count),
             seed=SEED,
             n_processes=processes,
@@ -403,7 +403,7 @@ def write_reference(
     descriptions: dict[int, str],
     num_idrs: np.ndarray,
     metadata: dict[str, object],
-    backend: str,
+    null_method: str,
 ) -> None:
     """Write the centroids and definitions in the same format as the published ones.
 
@@ -422,17 +422,18 @@ def write_reference(
     """
     centroid_file = CENTROID_FILE
     definition_file = DEFINITION_FILE
-    if backend == "nardini":
+    if null_method == "analytical":
         centroid_file = OUTPUT_DIR / "gin_centroids_human_analytical_v1.npz"
         definition_file = OUTPUT_DIR / "gin_cluster_definitions_human_analytical_v1.csv"
     width = max(len(name) for name in feature_names)
     np.savez_compressed(
         centroid_file,
-        backend=np.asarray(backend),
+        backend=np.asarray("nardini"),
+        null_method=np.asarray(null_method),
         feature_names=np.asarray(feature_names, dtype=f"<U{width}"),
         clusters=np.arange(centroids.shape[0], dtype=np.int32),
         centroids=centroids,
-        format_version=np.asarray(2),
+        format_version=np.asarray(3),
         metadata_json=np.asarray(json.dumps(metadata)),
     )
     print(f"wrote {centroid_file}")
@@ -550,7 +551,7 @@ def main() -> None:
         published.descriptions,
         num_idrs,
         metadata,
-        "nardini" if args.analytical else "nardini_scramble",
+        "analytical" if args.analytical else "scramble",
     )
 
 

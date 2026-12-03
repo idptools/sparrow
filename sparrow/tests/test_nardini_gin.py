@@ -124,7 +124,6 @@ def test_reference_background_works_end_to_end():
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=200,
         seed=1,
     )
     assert result.zscores.shape == (1, 90)
@@ -261,7 +260,6 @@ def gin_result():
     return nardini_vectors(
         sequences,
         background=load_reference_background("human"),
-        num_scrambles=2000,
         seed=42,
     )
 
@@ -271,7 +269,7 @@ def scramble_result(gin_result):
     return nardini_vectors(
         dict(zip(gin_result.names, gin_result.sequences)),
         background=load_reference_background("human"),
-        backend="nardini_scramble",
+        null_method="scramble",
         num_scrambles=200,
         seed=1,
     )
@@ -280,7 +278,7 @@ def scramble_result(gin_result):
 @pytest.mark.parametrize("name", sorted(GIN_REFERENCES))
 def test_assignment_matches_reference_implementation(gin_result, scramble_result, name):
     reference = load_gin_reference(name)
-    if reference.backend != gin_result.backend:
+    if reference.null_method != gin_result.null_method:
         gin_result = scramble_result
     assignment = assign_gin_clusters(gin_result, reference=name)
 
@@ -300,7 +298,7 @@ def test_assignment_matches_reference_implementation(gin_result, scramble_result
 @pytest.mark.parametrize("name", sorted(GIN_REFERENCES))
 def test_assignment_places_designed_sequences_in_matching_clusters(gin_result, scramble_result, name):
     """A D/E tract should land in 'D/E-tracts', a Q tract in 'Q-tracts', etc."""
-    if load_gin_reference(name).backend != gin_result.backend:
+    if load_gin_reference(name).null_method != gin_result.null_method:
         gin_result = scramble_result
     frame = assign_gin_clusters(gin_result, reference=name).to_dataframe()
 
@@ -405,7 +403,7 @@ def test_ranked_clusters_by_index_and_unknown_name(gin_result):
 
 
 def test_assignment_requires_composition_block():
-    patterning_only = nardini_vectors({"a": NOTEBOOK_IDR}, num_scrambles=100, seed=1)
+    patterning_only = nardini_vectors({"a": NOTEBOOK_IDR}, seed=1)
     assert not patterning_only.has_composition
 
     with pytest.raises(SparrowException, match="full 90-feature"):
@@ -420,8 +418,10 @@ def test_assignment_rejects_wrong_width():
         assign_gin_clusters(np.zeros((2, 36)))
 
 
-@pytest.mark.parametrize("backend", ["kappa", "iwd", "nardini_scramble", "iwd_scramble"])
-def test_assignment_rejects_non_nardini_backend(backend):
+@pytest.mark.parametrize(
+    "backend,method", [("kappa", "scramble"), ("iwd", "analytical"), ("nardini", "scramble"), ("iwd", "scramble")]
+)
+def test_assignment_rejects_non_nardini_backend(backend, method):
     """The bundled centroids live in NARDINI omega/kappa space and nothing else.
 
     Assigning a kappa_x or IWD vector against them would silently return
@@ -435,9 +435,9 @@ def test_assignment_rejects_non_nardini_backend(backend):
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
         backend=backend,
+        null_method=method,
     )
     assert result.has_composition  # the failure must be about the backend
 
@@ -455,7 +455,6 @@ def test_assignment_accepts_the_nardini_backend_explicitly():
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
         background=load_reference_background("human"),
-        num_scrambles=100,
         seed=1,
         backend="nardini",
     )
@@ -489,7 +488,7 @@ def test_assignment_repr(gin_result):
 
 
 def test_assignment_is_deterministic_given_a_seed():
-    kwargs = dict(background=load_reference_background("human"), num_scrambles=200, seed=5)
+    kwargs = dict(background=load_reference_background("human"), seed=5)
     a = nardini_vectors({"x": NOTEBOOK_IDR}, **kwargs).gin_clusters()
     b = nardini_vectors({"x": NOTEBOOK_IDR}, **kwargs).gin_clusters()
 

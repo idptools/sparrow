@@ -28,7 +28,7 @@ pytestmark = [
     pytest.mark.filterwarnings("ignore:This process .* is multi-threaded"),
 ]
 
-OPTIONS = dict(num_scrambles=200, seed=42)
+OPTIONS = dict(seed=42)
 
 
 def _sequences(count, length=110, seed=0):
@@ -134,7 +134,7 @@ def test_result_is_cached_not_recomputed(small, monkeypatch, backend):
 
     monkeypatch.setattr("sparrow.nardini.vectors.nardini_vectors", explode)
 
-    assert len(out["idr000"].nardini.vector(backend=backend.upper(), seed=7, num_scrambles=0)) == 90
+    assert len(out["idr000"].nardini.vector(backend=backend.upper(), seed=7)) == 90
     assert len(out["idr000"].nardini.patterning(backend=backend, seed=8)) == 36
 
 
@@ -147,11 +147,11 @@ def test_gin_assignment_works_off_the_attached_result(small):
 
 
 def test_different_seeds_give_different_vectors(small):
-    a = nardini_proteins(small, backend="nardini_scramble", num_scrambles=200, seed=1)
-    b = nardini_proteins(small, backend="nardini_scramble", num_scrambles=200, seed=2)
+    a = nardini_proteins(small, null_method="scramble", num_scrambles=200, seed=1)
+    b = nardini_proteins(small, null_method="scramble", num_scrambles=200, seed=2)
 
-    first = a["idr000"].nardini.vector(backend="nardini_scramble", num_scrambles=200, seed=1).to_numpy()
-    second = b["idr000"].nardini.vector(backend="nardini_scramble", num_scrambles=200, seed=2).to_numpy()
+    first = a["idr000"].nardini.vector(null_method="scramble", num_scrambles=200, seed=1).to_numpy()
+    second = b["idr000"].nardini.vector(null_method="scramble", num_scrambles=200, seed=2).to_numpy()
     assert not np.allclose(first, second)
 
 
@@ -426,8 +426,8 @@ def test_fasta_keywords_still_work_for_a_filename(tmp_path):
     fasta = tmp_path / "seqs.fasta"
     fasta.write_text(">a\nMEEEKKKSSSTTTQQQNNNGGGMEEEKKKSSSTTT\n")
 
-    result = nardini_vectors(fasta, num_scrambles=100, seed=1, invalid_sequence_action="convert")
+    result = nardini_vectors(fasta, seed=1, invalid_sequence_action="convert")
     assert len(result) == 1
 
     with pytest.raises(SparrowException, match="n_processes"):
-        nardini_vectors(fasta, num_scrambles=100, seed=1, num_workers=4)
+        nardini_vectors(fasta, seed=1, num_workers=4)

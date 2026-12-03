@@ -255,14 +255,14 @@ def test_windows_are_the_complete_windows_only():
 
 
 def test_patterning_zscore_length_and_order():
-    z = patterning_zscores(SMARCC2_LIKE, num_scrambles=200, seed=1)
+    z = patterning_zscores(SMARCC2_LIKE, seed=1)
     assert z.shape == (36,)
 
 
 def test_blocky_is_more_segregated_than_mixed():
     """The core NARDINI signal: positive z = blockier than its own scrambles."""
-    blocky = patterning_zscores(BLOCKY_EK, num_scrambles=2000, seed=1)
-    mixed = patterning_zscores(MIXED_EK, num_scrambles=2000, seed=1)
+    blocky = patterning_zscores(BLOCKY_EK, seed=1)
+    mixed = patterning_zscores(MIXED_EK, seed=1)
 
     names = patterning_feature_names("8")
     idx = names.index("pos-neg")
@@ -283,7 +283,7 @@ def test_patterning_zscore_is_stable_across_seeds(num_scrambles, seed):
     combinations. _fit_gamma_moments now sanity-checks the fit, so the value must
     be stable regardless of sampling.
     """
-    z = patterning_zscores(BLOCKY_EK, num_scrambles=num_scrambles, seed=seed, backend="nardini_scramble")
+    z = patterning_zscores(BLOCKY_EK, num_scrambles=num_scrambles, seed=seed, null_method="scramble")
     idx = patterning_feature_names("8").index("pos-neg")
     assert 8.0 < z[idx] < 18.0
 
@@ -318,7 +318,7 @@ def test_rare_types_are_gated_to_zero():
     sequence = "QQQQQQQQQQNNNNNNNNNNSSSSSSSSSA"
     names = patterning_feature_names("8")
     values = patterning_values(sequence)
-    z = patterning_zscores(sequence, num_scrambles=200, seed=1)
+    z = patterning_zscores(sequence, seed=1)
 
     for feature in ("ala-ala", "pol-ala"):
         i = names.index(feature)
@@ -338,14 +338,14 @@ def test_min_fraction_is_a_strict_threshold():
 
 
 def test_patterning_is_reproducible_with_a_seed():
-    a = patterning_zscores(SMARCC2_LIKE, num_scrambles=500, seed=99)
-    b = patterning_zscores(SMARCC2_LIKE, num_scrambles=500, seed=99)
+    a = patterning_zscores(SMARCC2_LIKE, seed=99)
+    b = patterning_zscores(SMARCC2_LIKE, seed=99)
     assert np.array_equal(a, b)
 
 
 def test_patterning_details():
     z, details = patterning_zscores(
-        SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True, backend="nardini_scramble"
+        SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True, null_method="scramble"
     )
 
     assert details["scramble_values"].shape == (300, 36)
@@ -370,19 +370,19 @@ def test_patterning_rejects_nonstandard_residue():
 
 def test_patterning_rejects_bad_num_scrambles():
     with pytest.raises(SparrowException):
-        patterning_zscores(SMARCC2_LIKE, num_scrambles=0, backend="nardini_scramble")
+        patterning_zscores(SMARCC2_LIKE, num_scrambles=0, null_method="scramble")
 
 
 def test_patterning_handles_single_type_sequence():
     """A sequence of one type has zero asymmetry, so every z-score is 0."""
     # Q, N and S are all 'pol'
     sequence = "QQQQQQQQQQNNNNNNNNNNSSSSSSSSSS"
-    z = patterning_zscores(sequence, num_scrambles=200, seed=1)
+    z = patterning_zscores(sequence, seed=1)
     assert np.all(z == 0)
 
 
 def test_nine_type_grouping_runs():
-    z = patterning_zscores(SMARCC2_LIKE, num_scrambles=200, seed=1, typeset="9")
+    z = patterning_zscores(SMARCC2_LIKE, seed=1, typeset="9")
     assert z.shape == (45,)
 
 
@@ -394,7 +394,7 @@ def test_nine_type_grouping_runs():
 def test_backend_registry():
     from sparrow.nardini import PATTERNING_BACKENDS
 
-    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd", "nardini_scramble", "iwd_scramble"}
+    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd"}
 
 
 @pytest.mark.parametrize(
@@ -461,7 +461,7 @@ def test_alternative_backends_are_the_sparrow_statistics(sequence):
 
 @pytest.mark.parametrize("backend", ["nardini", "kappa", "iwd"])
 def test_every_backend_produces_a_full_vector(backend):
-    z = patterning_zscores(SMARCC2_LIKE, num_scrambles=200, seed=1, backend=backend)
+    z = patterning_zscores(SMARCC2_LIKE, seed=1, backend=backend)
     assert z.shape == (36,)
     assert np.all(np.isfinite(z))
 
@@ -472,8 +472,8 @@ def test_window_based_backends_separate_blocky_from_mixed(backend):
     names = patterning_feature_names("8")
     idx = names.index("pos-neg")
 
-    blocky = patterning_zscores(BLOCKY_EK, num_scrambles=2000, seed=1, backend=backend)
-    mixed = patterning_zscores(MIXED_EK, num_scrambles=2000, seed=1, backend=backend)
+    blocky = patterning_zscores(BLOCKY_EK, seed=1, backend=backend)
+    mixed = patterning_zscores(MIXED_EK, seed=1, backend=backend)
 
     assert blocky[idx] > 5
     assert mixed[idx] < 0
@@ -513,7 +513,8 @@ def test_iwd_two_letter_sequence_gives_zero_zscores(num_scrambles):
         BLOCKY_EK,
         num_scrambles=num_scrambles,
         seed=1,
-        backend="iwd_scramble",
+        backend="iwd",
+        null_method="scramble",
         return_details=True,
     )
     idx = names.index("pos-neg")
@@ -536,7 +537,7 @@ def test_degenerate_null_is_detected_regardless_of_float_noise():
 
 
 def test_iwd_backend_is_informative_on_a_real_sequence():
-    z = patterning_zscores(SMARCC2_LIKE, num_scrambles=2000, seed=1, backend="iwd")
+    z = patterning_zscores(SMARCC2_LIKE, seed=1, backend="iwd")
     assert np.count_nonzero(z) > 0
 
 
@@ -555,16 +556,16 @@ def test_backend_recorded_on_result():
     from sparrow.nardini import nardini_vectors as nv
 
     for backend in ("nardini", "kappa", "iwd"):
-        result = nv({"a": SMARCC2_LIKE}, num_scrambles=100, seed=1, backend=backend)
+        result = nv({"a": SMARCC2_LIKE}, seed=1, backend=backend)
         assert result.backend == backend
 
     # the name is normalized on the way in
-    assert nv({"a": SMARCC2_LIKE}, num_scrambles=100, seed=1, backend=" IWD").backend == "iwd"
+    assert nv({"a": SMARCC2_LIKE}, seed=1, backend=" IWD").backend == "iwd"
 
 
 def test_backend_does_not_affect_composition_block(idr_set):
     background = build_background(idr_set)
-    kwargs = dict(background=background, num_scrambles=100, seed=1)
+    kwargs = dict(background=background, seed=1)
 
     a = nardini_vectors({"x": SMARCC2_LIKE}, backend="nardini", **kwargs)
     b = nardini_vectors({"x": SMARCC2_LIKE}, backend="iwd", **kwargs)
@@ -709,7 +710,7 @@ def test_paths_may_be_pathlib_objects(tmp_path, idr_fasta, idr_set):
     # the recorded provenance is a plain string either way, not a repr
     assert isinstance(from_path.metadata["source"], str)
 
-    vectors = nardini_vectors(fasta, num_scrambles=100, seed=1)
+    vectors = nardini_vectors(fasta, seed=1)
     assert len(vectors) == len(idr_set)
 
     saved = tmp_path / "background.npz"
@@ -717,7 +718,7 @@ def test_paths_may_be_pathlib_objects(tmp_path, idr_fasta, idr_set):
     assert isinstance(NardiniBackground.load(saved), NardiniBackground)
 
     # and as the `background` argument, on both the module and Protein entry points
-    assert nardini_vectors(idr_set, background=saved, num_scrambles=100, seed=1).has_composition
+    assert nardini_vectors(idr_set, background=saved, seed=1).has_composition
     assert len(Protein(next(iter(idr_set.values()))).nardini.composition(background=saved)) == 54
 
 
@@ -843,7 +844,6 @@ def test_nardini_vectors_full_shape(idr_set):
     result = nardini_vectors(
         {"a": SMARCC2_LIKE, "b": RG_RICH},
         background=background,
-        num_scrambles=200,
         seed=1,
     )
 
@@ -858,7 +858,7 @@ def test_nardini_vectors_full_shape(idr_set):
 
 
 def test_nardini_vectors_patterning_only():
-    result = nardini_vectors({"a": SMARCC2_LIKE}, num_scrambles=200, seed=1)
+    result = nardini_vectors({"a": SMARCC2_LIKE}, seed=1)
 
     assert not result.has_composition
     assert result.zscores.shape == (1, 36)
@@ -866,14 +866,14 @@ def test_nardini_vectors_patterning_only():
 
 
 def test_nardini_vectors_from_fasta(idr_fasta, idr_set):
-    result = nardini_vectors(idr_fasta, num_scrambles=100, seed=1)
+    result = nardini_vectors(idr_fasta, seed=1)
     assert len(result) == len(idr_set)
     assert result.names[0] == "idr_0"
 
 
 def test_nardini_vectors_accepts_background_path(tmp_path, idr_set):
     path = build_background(idr_set).save(tmp_path / "bg")
-    result = nardini_vectors({"a": SMARCC2_LIKE}, background=path, num_scrambles=100, seed=1)
+    result = nardini_vectors({"a": SMARCC2_LIKE}, background=path, seed=1)
     assert result.zscores.shape == (1, 90)
 
 
@@ -882,7 +882,6 @@ def test_nardini_vectors_dataframe(idr_set):
     result = nardini_vectors(
         {"idr1": SMARCC2_LIKE, "idr2": RG_RICH},
         background=background,
-        num_scrambles=100,
         seed=1,
     )
 
@@ -908,7 +907,7 @@ def test_nardini_vectors_seed_is_order_independent(idr_set):
     it, silently changed its z-scores.
     """
     background = build_background(idr_set)
-    kwargs = dict(background=background, backend="nardini_scramble", num_scrambles=300, seed=7)
+    kwargs = dict(background=background, null_method="scramble", num_scrambles=300, seed=7)
 
     alone = nardini_vectors({"a": SMARCC2_LIKE}, **kwargs)
 
@@ -937,13 +936,13 @@ def test_nonstandard_residue_still_raises_a_clear_error():
     """
     for sequence in ["MEEK\u00c5KSSSTTTQQQ", "MEEKXKSSSTTTQQQ"]:
         with pytest.raises(SparrowException, match="non-standard residue"):
-            nardini_vectors({"bad": sequence}, num_scrambles=50, seed=1)
+            nardini_vectors({"bad": sequence}, seed=1)
 
 
 def test_case_is_normalized_before_seeding(idr_set):
     """The same sequence in different case must give identical z-scores."""
     background = build_background(idr_set)
-    kwargs = dict(background=background, num_scrambles=200, seed=4)
+    kwargs = dict(background=background, seed=4)
 
     upper = nardini_vectors({"a": SMARCC2_LIKE}, **kwargs)
     lower = nardini_vectors({"a": SMARCC2_LIKE.lower()}, **kwargs)
@@ -960,17 +959,16 @@ def test_protein_nardini_agrees_with_batch(idr_set):
     batch = nardini_vectors(
         {"a": RG_RICH, "b": SMARCC2_LIKE},
         background=background,
-        num_scrambles=300,
         seed=11,
     )
-    solo = Protein(SMARCC2_LIKE).nardini.vector(background=background, num_scrambles=300, seed=11)
+    solo = Protein(SMARCC2_LIKE).nardini.vector(background=background, seed=11)
 
     assert np.allclose(solo.to_numpy(), batch.zscores[batch.names.index("b")])
 
 
 def test_nardini_vectors_reproducible(idr_set):
     background = build_background(idr_set)
-    kwargs = dict(background=background, num_scrambles=200, seed=3)
+    kwargs = dict(background=background, seed=3)
 
     a = nardini_vectors({"a": SMARCC2_LIKE}, **kwargs)
     b = nardini_vectors({"a": SMARCC2_LIKE}, **kwargs)
@@ -980,8 +978,8 @@ def test_nardini_vectors_reproducible(idr_set):
 
 def test_default_nardini_vectors_are_seed_independent(idr_set):
     background = build_background(idr_set)
-    a = nardini_vectors({"a": SMARCC2_LIKE}, background=background, num_scrambles=200, seed=1)
-    b = nardini_vectors({"a": SMARCC2_LIKE}, background=background, num_scrambles=200, seed=2)
+    a = nardini_vectors({"a": SMARCC2_LIKE}, background=background, seed=1)
+    b = nardini_vectors({"a": SMARCC2_LIKE}, background=background, seed=2)
 
     assert np.allclose(a.composition_zscores, b.composition_zscores)
     np.testing.assert_array_equal(a.patterning_zscores, b.patterning_zscores)
@@ -989,12 +987,12 @@ def test_default_nardini_vectors_are_seed_independent(idr_set):
 
 def test_nardini_vectors_rejects_bare_sequence_string():
     with pytest.raises(SparrowException, match="bare sequence string"):
-        nardini_vectors(SMARCC2_LIKE, num_scrambles=10)
+        nardini_vectors(SMARCC2_LIKE)
 
 
 def test_nardini_vectors_rejects_empty_input():
     with pytest.raises(SparrowException):
-        nardini_vectors({}, num_scrambles=10)
+        nardini_vectors({})
 
 
 def test_nardini_vectors_rejects_mismatched_background():
@@ -1007,12 +1005,12 @@ def test_nardini_vectors_rejects_mismatched_background():
         num_sequences=10,
     )
     with pytest.raises(SparrowException):
-        nardini_vectors({"a": SMARCC2_LIKE}, background=wrong, num_scrambles=10)
+        nardini_vectors({"a": SMARCC2_LIKE}, background=wrong)
 
 
 def test_top_features(idr_set):
     background = build_background(idr_set)
-    result = nardini_vectors({"rg": RG_RICH}, background=background, num_scrambles=200, seed=1)
+    result = nardini_vectors({"rg": RG_RICH}, background=background, seed=1)
 
     top = result.top_features("rg", n=5)
     assert len(top) == 5
@@ -1026,7 +1024,7 @@ def test_top_features(idr_set):
 
 def test_top_features_by_index_and_unknown_name(idr_set):
     background = build_background(idr_set)
-    result = nardini_vectors({"rg": RG_RICH}, background=background, num_scrambles=100, seed=1)
+    result = nardini_vectors({"rg": RG_RICH}, background=background, seed=1)
 
     assert result.top_features(0, n=3) == result.top_features("rg", n=3)
 
@@ -1036,7 +1034,7 @@ def test_top_features_by_index_and_unknown_name(idr_set):
 
 def test_result_repr(idr_set):
     background = build_background(idr_set)
-    result = nardini_vectors({"a": SMARCC2_LIKE}, background=background, num_scrambles=100, seed=1)
+    result = nardini_vectors({"a": SMARCC2_LIKE}, background=background, seed=1)
     assert "90 features" in repr(result)
 
 
@@ -1046,7 +1044,6 @@ def test_rg_rich_sequence_is_rg_enriched(idr_set):
     result = nardini_vectors(
         {"rg": RG_RICH, "q": "QQQQQQQQQQNNNNNNNNNNSSSSSSSSSS"},
         background=background,
-        num_scrambles=200,
         seed=1,
     )
 
@@ -1141,7 +1138,7 @@ def test_exact_null_matches_every_arrangement(backend, sequence, width):
     from itertools import permutations
 
     options = dict(blob_size=width, min_fraction=0)
-    z, details = patterning_zscores(sequence, backend=backend, num_scrambles=0, return_details=True, **options)
+    z, details = patterning_zscores(sequence, backend=backend, return_details=True, **options)
     population = np.array(
         [patterning_values("".join(word), backend=backend, **options) for word in sorted(set(permutations(sequence)))]
     )
@@ -1158,3 +1155,16 @@ def test_exact_null_matches_every_arrangement(backend, sequence, width):
     result = nardini_vectors({"seq": sequence}, backend=backend, seed=7, **options)
     assert result.backend == backend
     np.testing.assert_array_equal(result.patterning_zscores[0], z)
+
+
+@pytest.mark.parametrize("backend", ["nardini", "iwd"])
+def test_analytical_rejects_explicit_sampling_budget(backend):
+    with pytest.raises(SparrowException, match="num_scrambles requires null_method='scramble'"):
+        nardini_vectors({"a": BLOCKY_EK}, backend=backend, num_scrambles=10)
+
+
+def test_kappa_null_is_sampled_only():
+    with pytest.raises(SparrowException, match="requires null_method='scramble'"):
+        patterning_zscores(BLOCKY_EK, backend="kappa", null_method="analytical")
+    result = nardini_vectors({"a": BLOCKY_EK}, backend="kappa", num_scrambles=10)
+    assert (result.backend, result.null_method) == ("kappa", "scramble")

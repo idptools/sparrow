@@ -15,8 +15,7 @@ human IDRome into 30 clusters of shared molecular grammar, and this module can
 assign new sequences to them.
 
 By default NARDINI and ordinary IWD compute the permutation mean and variance
-analytically. For previous Sparrow scores, use ``backend="nardini_scramble"`` or
-``backend="iwd_scramble"``. Historical NARDINI vectors use the ``"corrected"``
+analytically. For previous Sparrow scores, set ``null_method="scramble"``. Historical NARDINI vectors use the ``"corrected"``
 or ``"published"`` GIN reference.
 
 It replaces sparrow's older ``sequence_analysis.grammar`` module, which has now
@@ -72,7 +71,6 @@ The batch workflow
    result = nardini_vectors(
        "my_idrs.fasta",
        background=background,
-       num_scrambles=10000,
        seed=42,
    )
 
@@ -221,7 +219,6 @@ Step 2 -- computing NARDINI+ vectors
    result = nardini_vectors(
        {"IDR1": seq1, "IDR2": seq2},
        background=background,
-       num_scrambles=10000,
        seed=42,
    )
 
@@ -295,10 +292,10 @@ are computed identically regardless.
        window.
 
 The default, ``backend="nardini"``, and ``backend="iwd"`` use the population
-mean and variance over uniform fixed-composition permutations. Both ignore
-seed and scramble count. For the previous sampled gamma fit, select
-``"nardini_scramble"`` or ``"iwd_scramble"``. Exact NARDINI uses complete
-windows and its cost increases with window width.
+mean and variance over uniform fixed-composition permutations. Both are deterministic. An explicit scramble count requires the sampled method. For the previous sampled gamma fit, select
+``null_method="scramble"``. Exact NARDINI uses complete
+windows and its cost increases with window width. Feature gating and the
+historical raw-zero reporting convention apply to both methods.
 
 .. code-block:: python
 
@@ -306,7 +303,7 @@ windows and its cost increases with window width.
    nardini_vectors(seqs, background=bg, backend="kappa")     # normalized kappa_x
    nardini_vectors(seqs, background=bg, backend="iwd")       # clustering-based
 
-The backend used is recorded on the result as ``result.backend``, because the
+The backend used is recorded alongside ``result.null_method`` as ``result.backend``, because the
 numbers are **not comparable across backends** -- do not mix them in one analysis
 or feed one backend's vectors into a model trained on another's.
 
@@ -416,7 +413,6 @@ them:
    result = nardini_vectors(
        "my_idrs.fasta",
        background=load_reference_background("human"),
-       num_scrambles=10000,
        seed=42,
    )
 
@@ -471,7 +467,7 @@ unless told otherwise:
 .. code-block:: python
 
    result.gin_clusters()                        # analytical centroids
-   historical = nardini_vectors(seqs, background=bg, backend="nardini_scramble", seed=42)
+   historical = nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)
    historical.gin_clusters(reference="published")
 
    from sparrow.nardini import load_gin_reference
@@ -650,11 +646,11 @@ expensive work happens once and everything afterwards is free:
 
    from sparrow.nardini import nardini_proteins
 
-   proteins = nardini_proteins(idr_sequences, num_scrambles=10000, seed=42,
+   proteins = nardini_proteins(idr_sequences, seed=42,
                                show_progress=True)
 
-   proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)   # cached
-   proteins["IDR1"].nardini.gin_cluster(seed=42, num_scrambles=10000)
+   proteins["IDR1"].nardini.vector(seed=42)   # cached
+   proteins["IDR1"].nardini.gin_cluster(seed=42)
 
 Input and output shapes match: a dict returns a dict with the same keys, anything
 else returns a list in input order. Sequences become new ``Protein`` objects;
@@ -741,7 +737,7 @@ place of the bundled one.
 
    background = build_background("my_idrome.fasta")
    vectors = nardini_vectors("my_idrome.fasta", background=background,
-                             num_scrambles=10000, seed=42)
+                             seed=42)
 
    reference = build_gin_reference(vectors, k=30, seed=0)
    reference.save("my_idrome_grammars.npz")        # the vectors cost hours; save them
