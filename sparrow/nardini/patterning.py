@@ -46,7 +46,7 @@ construction - so sparrow does not reproduce it.
 It matters for GIN because the published GIN vectors were computed with that
 extra window: they agree with an ``n - b + 2`` recomputation to within Monte Carlo
 noise, and not with ``n - b + 1``. sparrow therefore ships GIN centroids refit to
-the corrected windows and uses them by default - see :mod:`sparrow.nardini.gin`.
+complete windows using analytical moments (default) or sampled moments - see :mod:`sparrow.nardini.gin`.
 
 A feature is only evaluated when the type is abundant enough to be meaningful:
 the whole-sequence fraction must *exceed* ``min_fraction`` (both fractions must,

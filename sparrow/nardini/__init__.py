@@ -52,11 +52,10 @@ This maps each sequence onto one of the 30 human GIN grammars. It needs the full
 in human NARDINI+ z-score space, ``load_reference_background('human')`` is the
 background to use for results comparable to the published ones.
 
-The default centroids are the published clusters refit to sparrow's patterning
-windows, which drop a trailing partial window that the published vectors
-included (see :mod:`sparrow.nardini.patterning`). Pass ``reference='published'``
-for the centroids exactly as published; :mod:`sparrow.nardini.gin` explains the
-difference, which changes about 3% of cluster calls.
+The default human centroids use complete windows and analytical permutation
+moments. The historical complete-window refit is available as
+``reference='corrected'``, and the original centroids as ``reference='published'``.
+See :mod:`sparrow.nardini.gin` for the score space of each reference.
 
 **4. For a whole proteome, compute in parallel**
 
