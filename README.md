@@ -194,8 +194,7 @@ background = load_reference_background("human")     # bundled GIN prior
 # background = build_background("my_idrome.fasta")  # or your own
 
 # 2. NARDINI+ vectors (36 patterning + 54 compositional z-scores)
-result = nardini_vectors("my_idrs.fasta", background=background,
-                         num_scrambles=10000, seed=42)
+result = nardini_vectors("my_idrs.fasta", background=background)
 
 result.to_table()                   # 90 columns, one row per IDR
 result.top_features("IDR1", n=5)    # the most non-random features
@@ -210,11 +209,10 @@ For a whole proteome, `nardini_proteins()` does the same work across multiple pr
 from sparrow import read_fasta
 from sparrow.nardini import nardini_proteins
 
-proteins = nardini_proteins(read_fasta("my_idrs.fasta"), num_scrambles=10000,
-                            seed=42, show_progress=True, on_error="skip")
+proteins = nardini_proteins(read_fasta("my_idrs.fasta"), show_progress=True, on_error="skip")
 
-proteins["IDR1"].nardini.vector(seed=42, num_scrambles=10000)   # cached, instant
-proteins["IDR1"].nardini.gin_cluster(seed=42, num_scrambles=10000)
+proteins["IDR1"].nardini.vector()   # cached, instant
+proteins["IDR1"].nardini.gin_cluster()
 ```
 
 It takes sequences or `Protein` objects, as a dict or a list, and returns the same shape back — `Protein` objects are populated in place. On 160 human IDRs at 1,000 scrambles: 10.0 s on one core, 1.5 s on eight. Parallelism does not change the numbers; per-sequence seeds derive from the sequence rather than its position in the batch, so the result is identical however it was chunked.

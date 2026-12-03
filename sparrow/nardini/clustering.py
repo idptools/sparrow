@@ -304,9 +304,11 @@ def build_gin_reference(
     if hasattr(result, "zscores"):
         vectors = np.atleast_2d(np.asarray(result.zscores, dtype=np.float64))
         names = list(feature_names or result.feature_names)
-        resolved_backend = backend or getattr(result, "backend", DEFAULT_BACKEND)
-        if null_method is None:
-            null_method = getattr(result, "null_method", None)
+        resolved_backend = getattr(result, "backend", DEFAULT_BACKEND)
+        recorded_method = getattr(result, "null_method", "scramble")
+        if backend not in (None, resolved_backend) or null_method not in (None, recorded_method):
+            raise SparrowException("backend and null_method must match the supplied vector metadata")
+        null_method = recorded_method
         num_sequences = len(getattr(result, "names", vectors))
     else:
         vectors = np.atleast_2d(np.asarray(result, dtype=np.float64))

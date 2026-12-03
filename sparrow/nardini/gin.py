@@ -860,7 +860,9 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         # why assigning a 'kappa' vector against them is refused - but a reference
         # you built yourself from 'kappa' vectors accepts them happily.
         backend = getattr(result, "backend", DEFAULT_BACKEND)
-        if backend != reference.backend or result.null_method != reference.null_method:
+        # Results saved before analytical scoring always used the sampled null.
+        null_method = getattr(result, "null_method", "scramble")
+        if backend != reference.backend or null_method != reference.null_method:
             hint = (
                 "Recompute with nardini_vectors(..., "
                 f"backend='{reference.backend}', null_method='{reference.null_method}'), or build a reference in "
@@ -868,7 +870,7 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
             )
             raise SparrowException(
                 f"Cannot assign a '{backend}' vector against centroids defined in "
-                f"'{reference.backend}' space (vector null: {result.null_method}, reference null: {reference.null_method}) - the scores are on "
+                f"'{reference.backend}' space (vector null: {null_method}, reference null: {reference.null_method}) - the scores are on "
                 f"different scales, so the labels would be meaningless. " + hint
             )
 

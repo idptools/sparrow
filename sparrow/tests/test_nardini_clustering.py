@@ -458,3 +458,8 @@ def test_does_not_warn_with_enough_sequences_per_cluster(planted):
     with warnings.catch_warnings():
         warnings.simplefilter("error", ClusteringQualityWarning)
         build_gin_reference(result, k=4, seed=0)
+
+
+def test_reference_fit_rejects_relabeling_typed_vectors(diverse):
+    with pytest.raises(SparrowException, match="must match"):
+        build_gin_reference(diverse, null_method="scramble")
