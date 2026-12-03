@@ -80,6 +80,8 @@ same function that scores its scrambles, so the value and its null distribution
 cannot drift apart.
 """
 
+from typing import NamedTuple
+
 import numpy as np
 from scipy import stats
 
@@ -110,27 +112,23 @@ __all__ = [
 #: The patterning statistic used unless another is requested.
 DEFAULT_BACKEND = "nardini"
 
-#: Available patterning backends, mapped to a one-line summary.
-#:
-#: * ``'nardini'`` - the published NARDINI omega/kappa window asymmetry. This is
-#:   the only backend whose z-scores live in the space the GIN centroids were
-#:   defined in, so it is required for GIN cluster assignment.
-#: * ``'kappa'`` - sparrow's own generalized kappa (``kappa_x``): a closely
-#:   related asymmetry, divided by the delta of the most segregated arrangement
-#:   of the same composition, and bounded 0-1. That divisor depends only on
-#:   composition - which scrambling preserves - so it cancels out of the
-#:   z-score; what remains different is that ``kappa_x`` pads the sequence ends
-#:   (so its windows differ) and caps values at 1. Its z-scores therefore track
-#:   ``'nardini'`` closely without matching it. See the NARDINI guide.
-#: * ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
-#:   ignores ``blob_size`` entirely.
-PATTERNING_BACKENDS = {
-    "nardini": "published NARDINI omega/kappa window asymmetry (required for GIN)",
-    "kappa": "sparrow generalized kappa (kappa_x), normalized and bounded 0-1",
-    "nardini_scramble": "NARDINI asymmetry with historical scramble-fit moments",
-    "iwd_scramble": "ordinary IWD with historical scramble-fit moments",
-    "iwd": "sparrow inverse-weighted distance (window-size independent)",
+
+class _Backend(NamedTuple):
+    statistic: str
+    samples_null: bool
+    description: str
+
+
+_BACKENDS = {
+    "nardini": _Backend("nardini", False, "NARDINI window asymmetry with population moments"),
+    "iwd": _Backend("iwd", False, "ordinary inverse-weighted distance with population moments"),
+    "kappa": _Backend("kappa", True, "Sparrow generalized kappa with scramble-fit moments"),
+    "nardini_scramble": _Backend("nardini", True, "NARDINI asymmetry with historical scramble-fit moments"),
+    "iwd_scramble": _Backend("iwd", True, "ordinary IWD with historical scramble-fit moments"),
 }
+
+#: Available patterning backends, mapped to a one-line summary.
+PATTERNING_BACKENDS = {name: spec.description for name, spec in _BACKENDS.items()}
 
 
 def resolve_backend(backend):
@@ -156,7 +154,7 @@ def resolve_backend(backend):
     """
     key = str(backend).strip().lower()
 
-    if key not in PATTERNING_BACKENDS:
+    if key not in _BACKENDS:
         raise SparrowException(
             f"Unknown patterning backend '{backend}'. Must be one of {sorted(PATTERNING_BACKENDS)}."
         )
@@ -569,7 +567,7 @@ def patterning_values(
     >>> len(values)
     36
     """
-    backend = resolve_backend(backend).removesuffix("_scramble")
+    backend = _BACKENDS[resolve_backend(backend)].statistic
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
 
     observed = _encode_arrangement(sequence, labels, backend)[None, :]
@@ -769,9 +767,9 @@ def patterning_zscores(
     36
     """
     backend = resolve_backend(backend)
-    statistic = backend.removesuffix("_scramble")
-    sample = backend.endswith("_scramble") or backend == "kappa"
-    if sample and num_scrambles < 1:
+    spec = _BACKENDS[backend]
+    statistic = spec.statistic
+    if spec.samples_null and num_scrambles < 1:
         raise SparrowException(f"num_scrambles must be >= 1 (got {num_scrambles})")
 
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
@@ -785,7 +783,7 @@ def patterning_zscores(
     zscores = np.zeros(n_features, dtype=np.float64)
 
     active = np.flatnonzero(evaluated)
-    if sample:
+    if spec.samples_null:
         scramble_values = _scramble_values(
             arrangement, groups, fractions, pairs, evaluated, statistic, blob_size, num_scrambles, seed
         )

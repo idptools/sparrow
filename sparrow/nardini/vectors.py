@@ -60,6 +60,7 @@ from sparrow.nardini.patterning import (
     DEFAULT_NUM_SCRAMBLES,
     patterning_zscores,
     resolve_backend,
+    _BACKENDS,
 )
 from sparrow.nardini.table import FeatureTable
 from sparrow.sparrow_exceptions import SparrowException
@@ -691,8 +692,9 @@ def nardini_vectors(
 
         iterator = tqdm(iterator, desc="NARDINI", total=n_seqs)
 
+    samples_null = _BACKENDS[backend].samples_null
     for index in iterator:
-        sequence_seed = _derive_seed(seed, seqs[index])
+        sequence_seed = _derive_seed(seed, seqs[index]) if samples_null else None
 
         zscores, details = patterning_zscores(
             seqs[index],

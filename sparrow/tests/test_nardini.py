@@ -344,7 +344,9 @@ def test_patterning_is_reproducible_with_a_seed():
 
 
 def test_patterning_details():
-    z, details = patterning_zscores(SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True, backend="nardini_scramble")
+    z, details = patterning_zscores(
+        SMARCC2_LIKE, num_scrambles=300, seed=1, return_details=True, backend="nardini_scramble"
+    )
 
     assert details["scramble_values"].shape == (300, 36)
     assert details["raw"].shape == (36,)

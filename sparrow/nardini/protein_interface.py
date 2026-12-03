@@ -63,6 +63,8 @@ from sparrow.nardini.patterning import (
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
     DEFAULT_NUM_SCRAMBLES,
+    _BACKENDS,
+    resolve_backend,
 )
 from sparrow.sparrow_exceptions import SparrowException
 from sparrow.tools.utilities import copy_of
@@ -191,6 +193,9 @@ class ProteinNardini:
         results out-of-process and stores them here. Both must agree on the key or
         a precomputed result would be invisible and get recomputed.
         """
+        backend = resolve_backend(backend)
+        if not _BACKENDS[backend].samples_null:
+            num_scrambles = seed = None
         return (
             _background_key(background),
             num_scrambles,
@@ -233,7 +238,7 @@ class ProteinNardini:
         ``patterning()`` would key on ``background=None``, miss, and re-run hours of
         scrambling that had already been done.
         """
-        wanted = (num_scrambles, seed, str(typeset), blob_size, min_fraction, backend)
+        wanted = self._cache_key(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend)[1:]
         for key, cached in self.__cache.items():
             if key[1:] == wanted:
                 return cached

@@ -477,7 +477,7 @@ def test_patterning_reuses_a_cached_full_result(monkeypatch):
 def test_patterning_still_recomputes_for_different_options(monkeypatch):
     """The reuse must key on the patterning options, not ignore them."""
     p = Protein(HUMAN_IDR)
-    p.nardini.vector(background="human", seed=1, num_scrambles=300)
+    p.nardini.vector(background="human", backend="nardini_scramble", seed=1, num_scrambles=300)
 
     calls = []
     original = nardini_vectors
@@ -488,5 +488,5 @@ def test_patterning_still_recomputes_for_different_options(monkeypatch):
 
     monkeypatch.setattr("sparrow.nardini.vectors.nardini_vectors", counted)
 
-    p.nardini.patterning(seed=1, num_scrambles=400)
+    p.nardini.patterning(backend="nardini_scramble", seed=1, num_scrambles=400)
     assert calls == [400], "a different scramble count must not reuse the cache"

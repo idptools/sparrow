@@ -119,18 +119,23 @@ def test_attached_result_equals_nardini_vectors(small):
     assert np.allclose(stacked, reference.zscores)
 
 
-def test_result_is_cached_not_recomputed(small, monkeypatch):
-    """Reading the vector afterwards must not recompute it."""
-    out = nardini_proteins(small, **OPTIONS)
+@pytest.mark.parametrize("backend", ["nardini", "iwd"])
+def test_result_is_cached_not_recomputed(small, monkeypatch, backend):
+    """Analytical results are independent of both sampling options."""
+
+    def unexpected_seed(*args):
+        pytest.fail("analytical scoring tried to derive a scramble seed")
+
+    monkeypatch.setattr("sparrow.nardini.vectors._derive_seed", unexpected_seed)
+    out = nardini_proteins(small, backend=backend, n_processes=1, **OPTIONS)
 
     def explode(*args, **kwargs):
         raise AssertionError("nardini_vectors was called again - cache missed")
 
     monkeypatch.setattr("sparrow.nardini.vectors.nardini_vectors", explode)
 
-    # same options -> served from the cache the batch run populated
-    assert len(out["idr000"].nardini.vector(**OPTIONS)) == 90
-    assert len(out["idr000"].nardini.patterning(**OPTIONS)) == 36
+    assert len(out["idr000"].nardini.vector(backend=backend.upper(), seed=7, num_scrambles=0)) == 90
+    assert len(out["idr000"].nardini.patterning(backend=backend, seed=8)) == 36
 
 
 def test_gin_assignment_works_off_the_attached_result(small):
