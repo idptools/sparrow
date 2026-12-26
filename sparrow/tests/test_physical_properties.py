@@ -13,6 +13,12 @@ def test_single_residue_weight_is_free_amino_acid():
     )
 
 
+def test_leucine_weight_equals_isoleucine():
+    # Isomers, C6H13NO2, 131.17 g/mol (PubChem CID 6106 and 6306)
+    assert pp.calculate_molecular_weight("L") == pytest.approx(131.2)
+    assert pp.calculate_molecular_weight("L") == pp.calculate_molecular_weight("I")
+
+
 def test_dipeptide_loses_one_water():
     g = amino_acids.AA_MOLECULAR_WEIGHT["G"]
     assert pp.calculate_molecular_weight("GG") == pytest.approx(2 * g - 18)
