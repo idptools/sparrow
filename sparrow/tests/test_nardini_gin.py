@@ -7,6 +7,10 @@ loudly. The notebook is MIT-licensed, like the rest of the GIN resource; see
 ``sparrow/data/nardini/SOURCES.md`` and ``LICENSE-GIN`` beside it.
 """
 
+import csv
+import warnings
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -24,13 +28,19 @@ from sparrow.nardini import (
     nardini_vectors,
     patterning_feature_names,
 )
-from sparrow.sparrow_exceptions import SparrowException
+from sparrow.nardini.patterning import NULL_METHODS
+from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
 
 # The synthetic fixtures here are deliberately small, so build_background warns
 # that they are weak. That warning is asserted directly in the dedicated tests
 # below (pytest.warns overrides this filter); everywhere else it is just noise.
 pytestmark = pytest.mark.filterwarnings("ignore::sparrow.sparrow_exceptions.BackgroundQualityWarning")
 
+
+#: The centroids as published, which the documentation compares with the bundled ones.
+PUBLISHED_CENTROID_FILE = (
+    Path(__file__).resolve().parents[2] / "docs" / "gin_centroids" / "published_gin_centroids_human_v1.csv"
+)
 
 # sequences designed to land in specific published clusters
 NOTEBOOK_IDR = "MENDPRVRKFASDGAQWAIKWQKKGWSTLTSRQKQTARAAMGIKLSPVAQPVQKVTRLSAPVALAYREVSTQPRVSTARD"
@@ -157,49 +167,67 @@ def test_gin_reference_feature_order_matches_sparrow(name):
 
 def test_gin_reference_is_cached():
     assert load_gin_reference() is load_gin_reference()
-    assert load_gin_reference("published") is load_gin_reference(" Published ")
+    assert load_gin_reference("scramble") is load_gin_reference(" Scramble ")
 
 
-def test_human_references_are_bundled():
-    assert set(GIN_REFERENCES) == {"analytical", "corrected", "published"}
+def test_only_references_that_match_sparrow_vectors_are_bundled():
+    """Every bundled reference must be fit to vectors sparrow can compute."""
+    assert set(GIN_REFERENCES) == {"analytical", "scramble"}
     assert DEFAULT_GIN_REFERENCE == "analytical"
     assert load_gin_reference() is load_gin_reference("analytical")
-    assert load_gin_reference() is not load_gin_reference("published")
+
+    for name in GIN_REFERENCES:
+        assert load_gin_reference(name).metadata["window_convention"] == "n - b + 1 complete windows"
 
 
-def test_unknown_gin_reference_raises():
+def test_references_are_named_after_their_null_method():
+    """The matching reference is found by name, so there must be one per null method."""
+    assert set(GIN_REFERENCES) == set(NULL_METHODS)
+    for name in GIN_REFERENCES:
+        assert load_gin_reference(name).null_method == name
+
+
+@pytest.mark.parametrize("name", ["mouse", "published"])
+def test_unknown_gin_reference_raises(name):
+    """The published centroids are documented in docs/gin_centroids, not loadable."""
     with pytest.raises(SparrowException, match="No bundled GIN reference"):
-        load_gin_reference("mouse")
+        load_gin_reference(name)
 
 
-def test_corrected_reference_keeps_the_published_clusters():
+@pytest.mark.parametrize("name", sorted(GIN_REFERENCES))
+def test_refit_references_keep_the_published_clusters(name):
     """The refit moves each centroid a little and keeps every cluster's identity.
 
-    Each corrected centroid must be nearest its own published counterpart, and
-    move by well under 1% of the spacing between published centroids. The
-    descriptions are the published ones, and the cluster sizes are recounts over
-    the same 24,508 human IDRs, so they total the same and barely change.
+    Each refit centroid must be nearest its own published counterpart, and move by
+    well under 1% of the spacing between published centroids. The descriptions are
+    the published ones, and the cluster sizes are recounts over the same 24,508 human
+    IDRs, so they total the same and barely change.
     """
-    corrected = load_gin_reference("corrected")
-    published = load_gin_reference("published")
+    if not PUBLISHED_CENTROID_FILE.exists():
+        pytest.skip("the published centroids are only in a checkout of the repository")
+    with open(PUBLISHED_CENTROID_FILE, newline="") as handle:
+        published = list(csv.DictReader(handle))
 
-    assert list(corrected.clusters) == list(published.clusters)
-    assert corrected.descriptions == published.descriptions
+    refit = load_gin_reference(name)
+    assert [int(row["cluster"]) for row in published] == list(refit.clusters)
+    assert [row["description"] for row in published] == list(refit.descriptions.values())
 
-    shifts = ((corrected.centroids[:, None, :] - published.centroids[None, :, :]) ** 2).sum(axis=2)
-    assert list(np.argmin(shifts, axis=1)) == list(published.clusters)
-    assert np.max(np.diag(shifts)) < 0.01 * published.separation_scale
+    published_centroids = np.array([[float(row[feature]) for feature in refit.feature_names] for row in published])
+    distances = ((refit.centroids[:, None, :] - published_centroids[None, :, :]) ** 2).sum(axis=2)
+    assert list(np.argmin(distances, axis=1)) == list(refit.clusters)
+    assert np.max(np.diag(distances)) < 0.01 * refit.separation_scale
 
-    assert sum(corrected.num_idrs.values()) == sum(published.num_idrs.values()) == 24508
-    for cluster in published.clusters:
-        assert abs(corrected.num_idrs[cluster] - published.num_idrs[cluster]) <= 0.05 * published.num_idrs[cluster]
+    published_sizes = np.array([int(row["num_idrs"]) for row in published])
+    refit_sizes = np.array([refit.num_idrs[cluster] for cluster in refit.clusters])
+    assert published_sizes.sum() == refit_sizes.sum() == 24508
+    assert np.all(np.abs(refit_sizes - published_sizes) <= 0.05 * published_sizes)
 
 
-def test_corrected_reference_records_how_it_was_built():
-    metadata = load_gin_reference("corrected").metadata
+def test_scramble_reference_records_how_it_was_built():
+    metadata = load_gin_reference("scramble").metadata
 
     assert metadata["window_convention"] == "n - b + 1 complete windows"
-    assert "gin_centroids_human_v1.npz" in metadata["initial_centroids"]
+    assert "gin_centroids_human_v1" in metadata["initial_centroids"]
     assert metadata["num_clustering_idrs"] == 4529
     assert metadata["clustering_num_scrambles"] == 100000
     assert metadata["seed"] == 42
@@ -229,9 +257,10 @@ def test_gin_cluster_definitions_as_dataframe():
 
 
 def test_gin_cluster_definitions_follow_the_requested_reference():
-    """The published counts are the paper's; the default is the corrected recount."""
-    assert gin_cluster_definitions(reference="published")[7]["num_idrs"] == 763
+    """Each reference has its own counts; the default is the analytical one."""
     assert gin_cluster_definitions() == load_gin_reference("analytical").definitions()
+    assert gin_cluster_definitions(reference="scramble") == load_gin_reference("scramble").definitions()
+    assert gin_cluster_definitions(reference="scramble") != gin_cluster_definitions()
 
 
 def test_gin_reference_describe():
@@ -317,7 +346,7 @@ def test_assignment_of_a_centroid_recovers_its_own_cluster():
     """Assigning a centroid must return that cluster at distance zero."""
     reference = load_gin_reference()
 
-    assignment = assign_gin_clusters(reference.centroids)
+    assignment = assign_gin_clusters(reference.centroids, reference=reference)
 
     assert list(assignment.clusters) == list(reference.clusters)
     assert np.allclose(assignment.distances, 0.0)
@@ -326,7 +355,7 @@ def test_assignment_of_a_centroid_recovers_its_own_cluster():
 
 def test_assignment_accepts_a_single_vector():
     reference = load_gin_reference()
-    assignment = assign_gin_clusters(reference.centroids[7])
+    assignment = assign_gin_clusters(reference.centroids[7], reference=reference)
 
     assert len(assignment) == 1
     assert int(assignment.clusters[0]) == 7
@@ -370,17 +399,13 @@ def test_assignment_via_result_convenience_method(gin_result):
 
 def test_reference_can_be_given_by_name(scramble_result):
     """A bundled reference's name and the reference object must be interchangeable."""
-    gin_result = scramble_result
-    by_name = assign_gin_clusters(gin_result, reference="published")
-    by_object = assign_gin_clusters(gin_result, reference=load_gin_reference("published"))
-    via_result = gin_result.gin_clusters(reference="published")
+    by_name = assign_gin_clusters(scramble_result, reference="scramble")
+    by_object = assign_gin_clusters(scramble_result, reference=load_gin_reference("scramble"))
+    via_result = scramble_result.gin_clusters(reference="scramble")
 
-    assert by_name.reference is load_gin_reference("published")
+    assert by_name.reference is load_gin_reference("scramble")
     assert np.array_equal(by_name.all_distances, by_object.all_distances)
     assert np.array_equal(by_name.all_distances, via_result.all_distances)
-    assert not np.array_equal(
-        by_name.all_distances, assign_gin_clusters(gin_result, reference="corrected").all_distances
-    )
 
 
 def test_ranked_clusters(gin_result):
@@ -415,12 +440,10 @@ def test_assignment_requires_composition_block():
 
 def test_assignment_rejects_wrong_width():
     with pytest.raises(SparrowException, match="90 NARDINI"):
-        assign_gin_clusters(np.zeros((2, 36)))
+        assign_gin_clusters(np.zeros((2, 36)), reference="analytical")
 
 
-@pytest.mark.parametrize(
-    "backend,method", [("kappa", "scramble"), ("iwd", "analytical"), ("nardini", "scramble"), ("iwd", "scramble")]
-)
+@pytest.mark.parametrize("backend,method", [("kappa", "scramble"), ("iwd", "analytical"), ("iwd", "scramble")])
 def test_assignment_rejects_non_nardini_backend(backend, method):
     """The bundled centroids live in NARDINI omega/kappa space and nothing else.
 
@@ -451,6 +474,33 @@ def test_assignment_rejects_non_nardini_backend(backend, method):
         assert "build_gin_reference()" in message
 
 
+def test_default_reference_matches_how_the_vectors_were_computed(gin_result, scramble_result):
+    """Each null method has its own refit centroids, and assignment must pick the right ones."""
+    assert gin_result.gin_clusters().reference is load_gin_reference("analytical")
+    assert scramble_result.gin_clusters().reference is load_gin_reference("scramble")
+
+
+@pytest.mark.parametrize("null_method,wrong", [("analytical", "scramble"), ("scramble", "analytical")])
+def test_mismatched_null_method_is_refused_and_names_the_right_reference(
+    gin_result, scramble_result, null_method, wrong
+):
+    result = gin_result if null_method == "analytical" else scramble_result
+    with pytest.raises(SparrowException, match=f"pass reference='{null_method}'"):
+        assign_gin_clusters(result, reference=wrong)
+
+
+def test_bare_array_warns_unless_the_reference_is_named(gin_result):
+    """An array has lost its null method, so choosing centroids for it cannot be silent."""
+    with pytest.warns(SparrowWarning, match="reference='scramble'"):
+        assumed = assign_gin_clusters(gin_result.zscores)
+    assert assumed.reference is load_gin_reference("analytical")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        named = assign_gin_clusters(gin_result.zscores, reference="analytical")
+    assert np.array_equal(named.all_distances, assumed.all_distances)
+
+
 def test_assignment_accepts_the_nardini_backend_explicitly():
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},
@@ -469,8 +519,8 @@ def test_clipping_is_applied_by_default():
     vector = reference.centroids[7].copy()
     vector[40] = 500.0
 
-    clipped = assign_gin_clusters(vector)
-    unclipped = assign_gin_clusters(vector, clip=None)
+    clipped = assign_gin_clusters(vector, reference=reference)
+    unclipped = assign_gin_clusters(vector, reference=reference, clip=None)
 
     # with clipping the assignment survives one crazy feature
     assert int(clipped.clusters[0]) == 7

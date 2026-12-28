@@ -6,8 +6,9 @@ windows per sequence: the ``n - b + 1`` complete windows plus one holding only t
 last ``b - 1`` residues, still divided by ``b``. sparrow scores the complete windows
 only (see ``sparrow/nardini/patterning.py``), so its vectors sit slightly off the
 published ones and belong with centroids fit in the same space. This script makes
-those centroids, and writes them next to the published ones in
-``sparrow/data/nardini``.
+those centroids, and writes them to ``sparrow/data/nardini``. The published ones it
+starts from are in ``docs/gin_centroids``, with a comparison of the two; run
+``compare_gin_centroids.py`` afterwards to update it.
 
 The clusters are refit rather than re-derived. The GIN k-means landscape is flat:
 rerunning the published k-means call on the published vectors, with the published
@@ -42,7 +43,7 @@ Usage
 https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-. The
 historical scramble-fit vectors take about an hour on 14 cores, almost all of it the 100,000-scramble
 clustering set; ``--vectors`` saves them on the first run and reuses them after.
-Pass --analytical to start at the corrected centroids and rebuild the default
+Pass --analytical to start at the scramble centroids and rebuild the default
 reference with deterministic permutation population moments.
 """
 
@@ -59,6 +60,8 @@ import numpy as np
 # make sure we import the in-tree sparrow
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
+from published_gin_centroids import PUBLISHED_CENTROID_FILE, read_published_centroids  # noqa: E402
+
 import sparrow  # noqa: E402
 from sparrow.nardini import (  # noqa: E402
     GIN_CLIP,
@@ -68,8 +71,8 @@ from sparrow.nardini import (  # noqa: E402
 )
 
 OUTPUT_DIR = Path(__file__).resolve().parents[2] / "sparrow" / "data" / "nardini"
-CENTROID_FILE = OUTPUT_DIR / "gin_centroids_human_corrected_v1.npz"
-DEFINITION_FILE = OUTPUT_DIR / "gin_cluster_definitions_human_corrected_v1.csv"
+CENTROID_FILE = OUTPUT_DIR / "gin_centroids_human_scramble_v1.npz"
+DEFINITION_FILE = OUTPUT_DIR / "gin_cluster_definitions_human_scramble_v1.csv"
 
 #: Locations inside the GIN repository: the human IDRs, and the published 90-feature
 #: z-score vectors (row i belongs to the i-th IDR kept by the filter below).
@@ -453,7 +456,7 @@ def main() -> None:
     parser.add_argument("--vectors", type=Path, default=None, help="save (or reuse) the computed vectors here")
     parser.add_argument("--processes", type=int, default=os.cpu_count() or 1, help="worker processes")
     parser.add_argument(
-        "--analytical", action="store_true", help="refit from the corrected centroids using exact moments"
+        "--analytical", action="store_true", help="refit from the scramble centroids using exact moments"
     )
     args = parser.parse_args()
     if args.analytical and args.vectors:
@@ -464,10 +467,10 @@ def main() -> None:
     num_scrambles = planned_scrambles(in_clustering_set)
     print(f"{len(names)} human IDRs, {int(in_clustering_set.sum())} of them in the clustering set")
 
-    published = load_gin_reference("published")
+    published = read_published_centroids()
     num_clusters = len(published)
 
-    initial = load_gin_reference("corrected") if args.analytical else published
+    initial = load_gin_reference("scramble") if args.analytical else published
     if args.analytical:
         result = nardini_vectors(
             dict(zip(names, sequences)),
@@ -514,7 +517,7 @@ def main() -> None:
         ),
         "window_convention": "n - b + 1 complete windows",
         "clip": float(GIN_CLIP),
-        "initial_centroids": "published GIN centroids (gin_centroids_human_v1.npz)",
+        "initial_centroids": f"published GIN centroids ({PUBLISHED_CENTROID_FILE.name})",
         "background": "published human compositional prior (gin_composition_prior_human_v1.npz)",
         "clustering_length_range": list(CLUSTERING_LENGTH_RANGE),
         "num_clustering_idrs": int(in_clustering_set.sum()),

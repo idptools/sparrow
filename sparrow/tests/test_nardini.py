@@ -1157,10 +1157,26 @@ def test_exact_null_matches_every_arrangement(backend, sequence, width):
     np.testing.assert_array_equal(result.patterning_zscores[0], z)
 
 
+@pytest.mark.parametrize("null_method", [None, "analytical"])
 @pytest.mark.parametrize("backend", ["nardini", "iwd"])
-def test_analytical_rejects_explicit_sampling_budget(backend):
+def test_analytical_rejects_explicit_sampling_budget(backend, null_method):
+    """A scramble count must not quietly switch the null method, so it needs the method named too."""
     with pytest.raises(SparrowException, match="num_scrambles requires null_method='scramble'"):
-        nardini_vectors({"a": BLOCKY_EK}, backend=backend, num_scrambles=10)
+        nardini_vectors({"a": BLOCKY_EK}, backend=backend, num_scrambles=10, null_method=null_method)
+
+
+def test_unknown_null_method_is_refused():
+    with pytest.raises(SparrowException, match="Unknown null_method"):
+        patterning_zscores(BLOCKY_EK, null_method="exact")
+
+
+def test_analytical_and_scramble_zscores_agree():
+    """The two null methods estimate the same quantity, so they differ only by sampling noise."""
+    analytical = patterning_zscores(SMARCC2_LIKE)
+    scramble = patterning_zscores(SMARCC2_LIKE, null_method="scramble", num_scrambles=20000, seed=1)
+
+    assert np.count_nonzero(analytical) > 0
+    np.testing.assert_allclose(analytical, scramble, atol=0.1)
 
 
 def test_kappa_null_is_sampled_only():

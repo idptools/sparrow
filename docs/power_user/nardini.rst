@@ -14,9 +14,9 @@ against a reference set of IDRs. On top of that, the **GIN** resource groups the
 human IDRome into 30 clusters of shared molecular grammar, and this module can
 assign new sequences to them.
 
-By default NARDINI and ordinary IWD compute the permutation mean and variance
-analytically. For previous Sparrow scores, set ``null_method="scramble"``. Historical NARDINI vectors use the ``"corrected"``
-or ``"published"`` GIN reference.
+There are two ways to compute the patterning z-scores, and each has its own GIN
+centroids: exactly, which is the default, or from random scrambles, as the original
+NARDINI does. See :ref:`nardini-null-methods`.
 
 It replaces sparrow's older ``sequence_analysis.grammar`` module, which has now
 been removed -- see :ref:`nardini-migration`.
@@ -51,8 +51,8 @@ For a single sequence, everything is reachable from ``protein.nardini``, which
    from sparrow import Protein
 
    p = Protein("MENDPRVRKFASDGAQWAIKWQKKSSGSPRNTTASSGEKSSDRPRSTSSGRRSSASS")
-   p.nardini.vector(seed=42)        # 90-feature NARDINI+ vector
-   p.nardini.gin_cluster(seed=42)   # nearest human GIN grammar
+   p.nardini.vector()        # 90-feature NARDINI+ vector
+   p.nardini.gin_cluster()   # nearest human GIN grammar
 
 This page is about NARDINI+ for sets of sequences, and about what the numbers
 mean.
@@ -71,7 +71,6 @@ The batch workflow
    result = nardini_vectors(
        "my_idrs.fasta",
        background=background,
-       seed=42,
    )
 
    result.to_table()                    # 90 columns, one row per IDR
@@ -219,7 +218,6 @@ Step 2 -- computing NARDINI+ vectors
    result = nardini_vectors(
        {"IDR1": seq1, "IDR2": seq2},
        background=background,
-       seed=42,
    )
 
    result.zscores                  # (n_sequences, 90) plain ndarray
@@ -237,10 +235,12 @@ with ``.to_dataframe()``.
 
 Key options:
 
-* For sampled backends, ``num_scrambles`` sets the scrambles per sequence for the patterning null
-  distribution. Default 10,000. The published protocol uses 100,000; 1,000 is
+* ``null_method`` -- ``'analytical'`` (default) or ``'scramble'``; see
+  :ref:`nardini-null-methods`.
+* ``num_scrambles`` -- scrambles per sequence for the ``'scramble'`` null, and only
+  allowed with it. Default 10,000. The published protocol uses 100,000; 1,000 is
   usually adequate for low-complexity sequences. Cost is linear in this value.
-* For sampled backends, ``seed`` makes the patterning z-scores reproducible. Each sequence is seeded
+* ``seed`` -- makes ``'scramble'`` z-scores reproducible. Each sequence is seeded
   deterministically from this value, so a given sequence's vector does not depend
   on how many other sequences were in the batch or in what order.
 * ``typeset`` -- ``'8'`` (default) or ``'9'``; see below.
@@ -291,21 +291,60 @@ are computed identically regardless.
      - You care about clustering at any lengthscale rather than within a fixed
        window.
 
-The default, ``backend="nardini"``, and ``backend="iwd"`` use the population
-mean and variance over uniform fixed-composition permutations. Both are deterministic. An explicit scramble count requires the sampled method. For the previous sampled gamma fit, select
-``null_method="scramble"``. Exact NARDINI uses complete
-windows and its cost increases with window width. Feature gating and the
-historical raw-zero reporting convention apply to both methods.
-
 .. code-block:: python
 
    nardini_vectors(seqs, background=bg, backend="nardini")   # published NARDINI
    nardini_vectors(seqs, background=bg, backend="kappa")     # normalized kappa_x
    nardini_vectors(seqs, background=bg, backend="iwd")       # clustering-based
 
-The backend used is recorded alongside ``result.null_method`` as ``result.backend``, because the
+The backend used is recorded on the result as ``result.backend``, because the
 numbers are **not comparable across backends** -- do not mix them in one analysis
 or feed one backend's vectors into a model trained on another's.
+
+.. _nardini-null-methods:
+
+Exact or scrambled z-scores
+---------------------------
+
+A patterning z-score compares a sequence's value with the mean and variance over
+random arrangements of the same residues. ``null_method`` chooses how those two
+numbers are found. The raw values are the same either way.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 46 36
+
+   * - ``null_method``
+     - Null mean and variance
+     - GIN centroids
+   * - ``'analytical'``
+       *(default)*
+     - Computed exactly, over every arrangement at once. No scrambles and no seed.
+       Not available for ``'kappa'``.
+     - ``'analytical'``
+   * - ``'scramble'``
+     - Fitted to ``num_scrambles`` random scrambles, as the original NARDINI does.
+     - ``'scramble'``
+
+.. code-block:: python
+
+   exact = nardini_vectors(seqs, background=bg)
+   scrambled = nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)
+
+   exact.gin_clusters()        # uses the 'analytical' centroids
+   scrambled.gin_clusters()    # uses the 'scramble' centroids
+
+Scrambles have to be asked for by name: ``num_scrambles`` without
+``null_method="scramble"`` is an error, so the method never changes without you saying
+so. Code written before the exact method needs ``null_method="scramble"`` added to give
+the numbers it always did - including code that passes only a ``seed``, which the exact
+method ignores. The method used is recorded as ``result.null_method``.
+
+The two agree closely. For 240 human IDRs of 100-300 residues, z-scores from 10,000
+scrambles differed from the exact ones by 0.016 (RMS; the largest difference was
+0.11), and one of the 240 GIN assignments changed. The exact method takes a few
+milliseconds per IDR. Its cost grows with ``blob_size``, but hardly with the length
+of the sequence.
 
 .. _nardini-delta-vs-kappa:
 
@@ -413,7 +452,6 @@ them:
    result = nardini_vectors(
        "my_idrs.fasta",
        background=load_reference_background("human"),
-       seed=42,
    )
 
    for record in result.gin_clusters().records():
@@ -422,10 +460,10 @@ them:
 
 .. code-block:: text
 
-   de_tract 7 D/E-tracts 70.67 24.38
-   s_patch 6 S patches 77.12 17.03
-   q_tract 11 Q-tracts 71.38 36.36
-   notebook_idr 17 Weak positive charge 33.08 6.13
+   de_tract 7 D/E-tracts 70.68 24.36
+   s_patch 6 S patches 76.8 17.71
+   q_tract 11 Q-tracts 71.38 36.35
+   notebook_idr 17 Weak positive charge 32.89 6.38
 
 This is *assignment*, not clustering: your sequences are matched to the existing
 grammars, nothing is re-clustered. The procedure is the published one --
@@ -440,43 +478,33 @@ grammars, nothing is re-clustered. The procedure is the published one --
 Which centroids?
 ^^^^^^^^^^^^^^^^
 
-sparrow bundles three sets of the 30 human centroids, and assigns against the first
-unless told otherwise:
+sparrow bundles two sets of the 30 human centroids. Unless told otherwise, it uses
+the set that matches how the vectors were computed (:ref:`nardini-null-methods`):
 
-* ``'analytical'`` (default) -- each cluster is refit from the corrected
-  centroids using the exact permutation z-scores. The fit uses the same
-  4,529 IDRs, 54 compositional features and clipping. Holding the analytical
-  vectors fixed, 115 of 24,508 assignments change when the centroids move.
-* ``'corrected'`` -- the published clusters refit to vectors computed
-  the way sparrow computes them. The published GIN vectors came from the
-  ``nardini`` package, whose patterning windows include one trailing window of
-  ``b - 1`` residues normalized as if it held ``b``. That is an off-by-one, and
-  sparrow scores only the ``n - b + 1`` complete windows -- as the NARDINI+
-  notebooks themselves do. Starting k-means from the published centroids and
-  running it to convergence on corrected vectors of the same 4,529 IDRs keeps
-  every cluster's number and description, and moves no centroid by more than
-  about 0.1% of the (squared) spacing between clusters. 99% of those IDRs, and
-  97% of all 24,508 human IDRs, keep their published cluster. Almost every IDR
-  that moves sat on a boundary to begin with: their median published separation
-  is 0.3, against 5.0 for all IDRs.
-* ``'published'`` -- the centroids exactly as published by Ruff et al. (2025).
-  Assigning sparrow's vectors to these is what the NARDINI+ Colab notebook does,
-  and it reproduces 97.5% of the published cluster calls. Use it to compare
-  directly against the paper's assignments.
+* ``'analytical'`` -- for vectors with the exact null, sparrow's default.
+* ``'scramble'`` -- for vectors made from scrambles.
+
+Both describe the clusters of Ruff et al. (2025), with the same numbers and
+descriptions, but **neither holds the coordinates from the paper**. Those were fit to
+vectors from the original ``nardini`` package, which scores one incomplete window per
+sequence. sparrow does not, so it refits the centroids to match its own vectors. About
+97% of human IDRs keep the cluster the paper gives them, and nearly all the others were
+on the boundary between two clusters. :doc:`../gin_centroids/index` explains this in
+full and compares the centroids before and after.
 
 .. code-block:: python
 
-   result.gin_clusters()                        # analytical centroids
-   historical = nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)
-   historical.gin_clusters(reference="published")
+   result.gin_clusters()                            # analytical centroids
+
+   scrambled = nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)
+   scrambled.gin_clusters()                         # scramble centroids
 
    from sparrow.nardini import load_gin_reference
-   load_gin_reference("published")              # either, as a GINReference
+   load_gin_reference("scramble")                   # either set, as a GINReference
 
 Every function that takes a ``reference`` accepts the name of a bundled set in
-place of a :class:`~sparrow.nardini.gin.GINReference`. The corrected set is rebuilt
-by ``devtools/scripts/build_corrected_gin_reference.py``, and its provenance is
-recorded in ``load_gin_reference().metadata``.
+place of a :class:`~sparrow.nardini.gin.GINReference`, and the provenance of each set is
+recorded in its ``metadata``.
 
 Interpreting ``separation``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -489,7 +517,7 @@ is worth believing.
 **A small separation means the sequence sits between two grammars** and should not
 be treated as firmly belonging to either. There is no universal cutoff; compare
 within your own dataset. In the output above, ``q_tract`` (36.4) is unambiguous
-while ``notebook_idr`` (6.1) is genuinely borderline. (Separation is not the only
+while ``notebook_idr`` (6.4) is genuinely borderline. (Separation is not the only
 check: the three designed sequences are flagged by ``is_typical``, below, because
 no real IDR is that extreme in composition.) When a separation is small, look at
 the runners-up rather than trusting the single label:
@@ -498,9 +526,9 @@ the runners-up rather than trusting the single label:
 
    assignment = result.gin_clusters()
    assignment.ranked_clusters("notebook_idr", n=5)
-   # [(17, 'Weak positive charge', 33.08),
-   #  (29, 'High R fraction', 39.22),
-   #  (10, 'Well-mixed hydrophobics, enriched in M', 44.31), ...]
+   # [(17, 'Weak positive charge', 32.89),
+   #  (29, 'High R fraction', 39.27),
+   #  (25, 'Blocks of positive residues', 44.18), ...]
 
 Here the top three are all positive-charge-flavoured grammars, so the *family* is
 solid even though the exact cluster is not -- a much more honest summary than
@@ -515,24 +543,22 @@ What the clusters mean
 
    gin_cluster_definitions()
 
-Returns all 30 clusters with their published description and the number of
-human IDRs (of 24,508) assigned to each by the corrected centroids. Pass
-``reference="published"`` for the counts from the original analysis, which differ
-by a few percent at most. A few examples:
+Returns all 30 clusters with their description and the number of human IDRs (of
+24,508) assigned to each by the analytical centroids. A few examples:
 
 .. code-block:: text
 
    cluster  description                                    num_idrs
-         6  S patches                                          1829
-         7  D/E-tracts                                          751
-        11  Q-tracts                                            335
-        20  A blocks                                            793
-        23  K blocks                                           1036
-        27  P patches                                          1382
-        29  High R fraction                                    1474
+         6  S patches                                          1813
+         7  D/E-tracts                                          752
+        11  Q-tracts                                            332
+        20  A blocks                                            794
+        23  K blocks                                           1030
+        27  P patches                                          1385
+        29  High R fraction                                    1464
 
-The counts are useful context: an assignment to cluster 2 (164 IDRs) is a much
-more specific statement than one to cluster 6 (1,829).
+The counts are useful context: an assignment to cluster 2 (165 IDRs) is a much
+more specific statement than one to cluster 6 (1,813).
 
 Everything else on the result
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -563,17 +589,23 @@ wrong produces plausible-looking but meaningless labels rather than an error:
 
 1. **It needs the full 90-feature vector.** A result computed without a
    ``background`` has only the 36 patterning features and raises.
-2. **The vector and reference must use the same backend.** The centroids were fit to vectors
-   built with the NARDINI statistic, so a ``'kappa'`` or ``'iwd'`` vector is on
-   an entirely different scale. sparrow refuses rather than assigning:
+2. **The vector and reference must use the same backend and null method.** The
+   centroids were fit to vectors built with the NARDINI statistic, so a ``'kappa'`` or
+   ``'iwd'`` vector is on an entirely different scale. sparrow refuses rather than
+   assigning:
 
    .. code-block:: python
 
       result = nardini_vectors(seqs, background=bg, backend="kappa")
       result.gin_clusters()
-      # SparrowException: Cannot assign a 'kappa' vector against centroids
-      # defined in 'nardini' space - the two statistics are on different
-      # scales, so the labels would be meaningless. ...
+      # SparrowException: Cannot assign a 'kappa' vector with the scramble null
+      # against centroids defined in 'nardini' space with the scramble null - the
+      # scores are on different scales, so the labels would be meaningless. ...
+
+A plain array of z-scores does not record how it was computed, so sparrow cannot make
+the second check. Name the ``reference`` when you pass one to
+:func:`~sparrow.nardini.gin.assign_gin_clusters`; without it, sparrow assumes the exact
+null and warns.
 
 .. important::
    The centroids live in **human** NARDINI+ z-score space. Pass
@@ -601,7 +633,7 @@ Putting it together, from a FASTA of IDRs to an annotated table:
    # 1. published human background -- the space the GIN centroids live in
    background = load_reference_background("human")
 
-   # 2. full NARDINI+ vectors with exact permutation moments
+   # 2. full NARDINI+ vectors, with exact patterning z-scores
    result = nardini_vectors(
        "my_idrs.fasta",
        background=background,
@@ -646,11 +678,10 @@ expensive work happens once and everything afterwards is free:
 
    from sparrow.nardini import nardini_proteins
 
-   proteins = nardini_proteins(idr_sequences, seed=42,
-                               show_progress=True)
+   proteins = nardini_proteins(idr_sequences, show_progress=True)
 
-   proteins["IDR1"].nardini.vector(seed=42)   # cached
-   proteins["IDR1"].nardini.gin_cluster(seed=42)
+   proteins["IDR1"].nardini.vector()   # cached
+   proteins["IDR1"].nardini.gin_cluster()
 
 Input and output shapes match: a dict returns a dict with the same keys, anything
 else returns a list in input order. Sequences become new ``Protein`` objects;
@@ -736,8 +767,7 @@ place of the bundled one.
    )
 
    background = build_background("my_idrome.fasta")
-   vectors = nardini_vectors("my_idrome.fasta", background=background,
-                             seed=42)
+   vectors = nardini_vectors("my_idrome.fasta", background=background)
 
    reference = build_gin_reference(vectors, k=30, seed=0)
    reference.save("my_idrome_grammars.npz")        # the vectors cost hours; save them
@@ -756,13 +786,14 @@ clustered with ``k=4`` -- that gives:
 
 .. code-block:: text
 
-   cluster 0 (n=10): low Frac Aliphatic, high Frac E, high Frac D
-   cluster 1 (n=10): blocky pol-pol, high Frac Q, low Frac Aliphatic
-   cluster 2 (n=10): high Frac K, K patches, blocky pol-pos
-   cluster 3 (n=10): high Frac S, S patches, high Disorder Promoting
+   cluster 0 (n=10): well-mixed neg-neg, high Frac D, high Frac E
+   cluster 1 (n=10): blocky pol-pol, high Frac Q, high Frac Polar
+   cluster 2 (n=10): blocky pol-pos, blocky pos-pos, blocky pos-gly
+   cluster 3 (n=10): high Frac S, high Frac Polar, low Frac Aliphatic
 
 Those are generated, not published prose - pass ``descriptions={0: '...'}`` to
-override any of them. Note that cluster *numbers* mean nothing across runs: k-means
+override any of them. In sequences as extreme as these, many features tie at the ±3
+clip, and the first three in feature order are named. Note that cluster *numbers* mean nothing across runs: k-means
 numbering is arbitrary, and sparrow's largest-first ordering only makes it stable
 within a run.
 
@@ -946,7 +977,7 @@ designed grammars (D/E tracts, poly-Q, S-rich, K blocks) and matching them again
 the human reference pairs the D/E, poly-Q and K-block clusters with
 ``'D/E-tracts'``, ``'Q-tracts'`` and ``'K blocks'`` (and the S-rich one with
 ``'T patches'``) -- purely from centroid geometry, with nothing told to it --
-while the distances stay well above the published spacing, because designed
+while the distances stay well above the human centroid spacing, because designed
 sequences are compositionally extreme and sit far from anything in the human
 IDRome. The grammars are recognisably analogous; the coordinates are not the same.
 That worked example is in ``examples/nardini_module.ipynb``.
@@ -973,10 +1004,12 @@ All distances here are squared Euclidean, matching ``assign_gin_clusters`` and
    * The published descriptions are human-authored and cannot be regenerated.
 
    The realistic goal is "build my own clusters and measure how far they are from
-   the published ones", which is what ``compare_gin_references`` reports.
+   the human GIN ones", which is what ``compare_gin_references`` reports.
 
 .. note::
-   Cost is dominated by the vectors, not the clustering. Roughly 90 ms per IDR at
+   With the default, exact null the vectors take a few milliseconds per IDR, so a
+   25,000-IDR proteome is a few minutes single-core. With scrambles, cost is dominated
+   by the vectors, not the clustering. Roughly 90 ms per IDR at
    1,000 scrambles and 240 ms at 10,000 (200-residue IDR), so a 25,000-IDR
    proteome is about 40 minutes or 1.7 hours single-core. The k-means itself takes
    seconds. ``build_gin_reference`` warns if you ask for fewer than
@@ -1213,6 +1246,9 @@ in sparrow. Differences worth knowing about:
   off-by-one, so sparrow does not copy it -- but the published GIN vectors were
   computed with it, which is why sparrow's default GIN centroids are refit to the
   complete windows. See :ref:`nardini-gin-references`.
+* **Exact by default.** sparrow computes the null mean and variance in closed form
+  rather than from scrambles. Pass ``null_method="scramble"`` for the reference's
+  method, which the next two points describe. See :ref:`nardini-null-methods`.
 * **Much faster.** The patterning calculation is vectorized over scrambles, and
   skips the features and residue types the abundance gate has already excluded.
   Measured against a direct transcription of the reference loop, it is about
@@ -1242,7 +1278,7 @@ in sparrow. Differences worth knowing about:
   a known version. See ``sparrow/data/nardini/SOURCES.md`` for provenance.
   ``devtools/scripts/build_nardini_reference_data.py`` rebuilds the published
   data, verifying the upstream feature ordering before writing anything, and
-  ``devtools/scripts/build_corrected_gin_reference.py`` rebuilds the corrected
+  ``devtools/scripts/build_corrected_gin_reference.py`` rebuilds the bundled
   centroids from them.
 
 .. _nardini-migration:
@@ -1312,9 +1348,8 @@ Citations
 If you use this module, please cite the original work -- not sparrow alone. This
 applies with particular force to the bundled reference data (the per-species
 compositional backgrounds and the GIN centroids), which are redistributed from
-the GIN resource under the MIT licence -- the corrected centroids are refit from
-the published ones, starting from them and keeping their clusters, so they are
-that work too:
+the GIN resource under the MIT licence. sparrow refits the centroids
+(:ref:`nardini-gin-references`), but the clusters are still that work:
 
 * **NARDINI** -- M.C. Cohan, M.K. Shinn, J.M. Lalmansingh, R.V. Pappu (2022).
   Uncovering non-random binary patterns within sequences of intrinsically

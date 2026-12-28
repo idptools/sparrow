@@ -62,8 +62,9 @@ from sparrow.nardini.patterning import (
     DEFAULT_BACKEND,
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
-    _null_method,
+    DEFAULT_NUM_SCRAMBLES,
     resolve_backend,
+    resolve_null_method,
 )
 from sparrow.sparrow_exceptions import SparrowException
 from sparrow.tools.utilities import copy_of
@@ -193,9 +194,12 @@ class ProteinNardini:
         a precomputed result would be invisible and get recomputed.
         """
         backend = resolve_backend(backend)
-        null_method = _null_method(backend, null_method, num_scrambles)
+        null_method = resolve_null_method(backend, null_method, num_scrambles)
         if null_method == "analytical":
             num_scrambles = seed = None
+        elif num_scrambles is None:
+            # leaving the count out and asking for the default are the same request
+            num_scrambles = DEFAULT_NUM_SCRAMBLES
         return (
             _background_key(background),
             num_scrambles,
@@ -303,11 +307,16 @@ class ProteinNardini:
             omit the compositional block and return only the 36 patterning
             features.
         null_method : {'analytical', 'scramble'}, optional
-            NARDINI and IWD default to population moments. Kappa supports sampling only.
+            How the null mean and variance are found: ``'analytical'`` computes them
+            exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
+            default analytical, except for the ``'kappa'`` backend, which has no closed
+            form and always scrambles. See
+            :func:`sparrow.nardini.patterning.resolve_null_method`.
         num_scrambles : int, optional
-            Scrambles used for the patterning null distribution. Default 10,000.
+            Scrambles for the ``'scramble'`` null. Only allowed with that null.
+            Default 10,000.
         seed : int or None, optional
-            Seed for reproducible patterning z-scores.
+            Seed for the ``'scramble'`` null; the analytical one does not use it.
         raw : bool, optional
             Return the raw values instead of z-scores. Default False.
         typeset : {'8', '9'}, optional
@@ -361,7 +370,7 @@ class ProteinNardini:
 
         Parameters
         ----------
-        num_scrambles, seed, raw, typeset, blob_size, min_fraction, backend
+        num_scrambles, seed, raw, typeset, blob_size, min_fraction, backend, null_method
             As for :meth:`vector`.
 
         Returns
@@ -430,7 +439,7 @@ class ProteinNardini:
 
     # .................................................................
     #
-    def _gin_assignment(self, background, num_scrambles, seed, reference):
+    def _gin_assignment(self, background, num_scrambles, seed, reference, null_method):
         """Assign this protein to a GIN reference, shared by the two GIN methods.
 
         The centroids live in the space of the default NARDINI+ vector - the
@@ -442,12 +451,15 @@ class ProteinNardini:
         ----------
         background : str or NardiniBackground
             Reference set for the compositional half.
-        num_scrambles : int
-            Scrambles for the patterning half.
+        num_scrambles : int or None
+            Scrambles for the ``'scramble'`` null.
         seed : int or None
-            Seed for reproducibility.
+            Seed for the ``'scramble'`` null.
         reference : sparrow.nardini.gin.GINReference, str or None
-            Centroids, the name of a bundled set, or None for the default.
+            Centroids, the name of a bundled set, or None for the bundled set that
+            matches the null method.
+        null_method : str or None
+            Null method, or None to take it from ``reference``.
 
         Returns
         -------
@@ -460,24 +472,30 @@ class ProteinNardini:
         """
         from sparrow.nardini.gin import assign_gin_clusters
 
-        result = self._result(**self._gin_options(background, num_scrambles, seed, reference))
+        result = self._result(**self._gin_options(background, num_scrambles, seed, reference, null_method))
         return assign_gin_clusters(result, reference=reference)
 
     @staticmethod
-    def _gin_options(background, num_scrambles, seed, reference):
+    def _gin_options(background, num_scrambles, seed, reference, null_method):
         """The options of the NARDINI+ vector a GIN assignment is made from.
 
         The GIN centroids were defined with the default vector, so only the
-        background, the number of scrambles and the seed can be chosen.
+        background and the null can be chosen. The null method and the centroids
+        have to agree, so naming either one settles the other.
 
         Parameters
         ----------
         background : str or NardiniBackground
             Reference set for the compositional half.
-        num_scrambles : int
-            Scrambles for the patterning half.
+        num_scrambles : int or None
+            Scrambles for the ``'scramble'`` null.
         seed : int or None
-            Seed for reproducibility.
+            Seed for the ``'scramble'`` null.
+        reference : sparrow.nardini.gin.GINReference, str or None
+            Centroids, the name of a bundled set, or None for the bundled set that
+            matches the null method.
+        null_method : str or None
+            Null method, or None to take it from ``reference``.
 
         Returns
         -------
@@ -487,7 +505,8 @@ class ProteinNardini:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If ``background`` is None - GIN needs the full 90-feature vector.
+            If ``background`` is None - GIN needs the full 90-feature vector - or
+            ``null_method`` is not the one ``reference`` was built with.
         """
         if background is None:
             raise SparrowException(
@@ -496,9 +515,17 @@ class ProteinNardini:
                 "background='human' unless you have a specific reason not to."
             )
 
-        from sparrow.nardini.gin import _resolve_reference
+        from sparrow.nardini.gin import _check_same_score_space, _resolve_reference
 
-        reference = _resolve_reference(reference)
+        if reference is None:
+            null_method = resolve_null_method(DEFAULT_BACKEND, null_method, num_scrambles)
+            reference = _resolve_reference(None, null_method)
+        else:
+            reference = _resolve_reference(reference)
+            if null_method is not None:
+                # checked before the vector is computed, which can be slow
+                _check_same_score_space(reference.backend, null_method, reference)
+
         return {
             "background": background,
             "num_scrambles": num_scrambles,
@@ -556,7 +583,11 @@ class ProteinNardini:
             return {"background": None} | {name: arguments[name] for name in patterning_options}
         if method in ("gin_cluster", "gin_report"):
             return cls._gin_options(
-                arguments["background"], arguments["num_scrambles"], arguments["seed"], arguments["reference"]
+                arguments["background"],
+                arguments["num_scrambles"],
+                arguments["seed"],
+                arguments["reference"],
+                arguments["null_method"],
             )
         if method == "composition":
             return None
@@ -568,6 +599,7 @@ class ProteinNardini:
         num_scrambles=None,
         seed=None,
         reference=None,
+        null_method=None,
     ):
         """Assign this protein to its nearest human GIN cluster.
 
@@ -588,13 +620,18 @@ class ProteinNardini:
             is the space the centroids were defined in - changing it makes the
             labels progressively less meaningful.
         num_scrambles : int, optional
-            Scrambles for the patterning half. Default 10,000.
+            Scrambles for the ``'scramble'`` null. Only allowed with that null.
+            Default 10,000.
         seed : int or None, optional
-            Seed for reproducibility.
+            Seed for the ``'scramble'`` null; the analytical one does not use it.
         reference : sparrow.nardini.gin.GINReference or str, optional
             Centroids to assign against, or the name of a bundled set. Defaults to
-            the corrected human reference; pass ``'published'`` for the centroids
-            exactly as published.
+            the human reference that matches the null method: ``'analytical'``, or
+            ``'scramble'`` for scrambles.
+        null_method : {'analytical', 'scramble'}, optional
+            How the null mean and variance are found, as for :meth:`vector`. By
+            default the method ``reference`` was built with, if one is given;
+            otherwise analytical.
 
         Returns
         -------
@@ -613,7 +650,7 @@ class ProteinNardini:
         >>> p.nardini.gin_cluster(seed=42)["description"]    # doctest: +SKIP
         'Weak positive charge'
         """
-        assignment = self._gin_assignment(background, num_scrambles, seed, reference)
+        assignment = self._gin_assignment(background, num_scrambles, seed, reference, null_method)
         record = assignment.records()[0]
         record["name"] = getattr(self.__protein, "name", None) or "sequence"
         return record
@@ -625,6 +662,7 @@ class ProteinNardini:
         seed=None,
         n_alternatives=3,
         reference=None,
+        null_method=None,
     ):
         """Return a readable summary of the GIN assignment and how much to trust it.
 
@@ -633,12 +671,14 @@ class ProteinNardini:
         background : str or NardiniBackground, optional
             As for :meth:`gin_cluster`.
         num_scrambles : int, optional
-            Scrambles for the patterning half. Default 10,000.
+            As for :meth:`gin_cluster`.
         seed : int or None, optional
-            Seed for reproducibility.
+            As for :meth:`gin_cluster`.
         n_alternatives : int, optional
             How many runner-up clusters to list. Default 3.
         reference : sparrow.nardini.gin.GINReference or str, optional
+            As for :meth:`gin_cluster`.
+        null_method : {'analytical', 'scramble'}, optional
             As for :meth:`gin_cluster`.
 
         Returns
@@ -660,7 +700,7 @@ class ProteinNardini:
             TYPICAL_MAX_SATURATED,
         )
 
-        assignment = self._gin_assignment(background, num_scrambles, seed, reference)
+        assignment = self._gin_assignment(background, num_scrambles, seed, reference, null_method)
         record = assignment.records()[0]
 
         lines = [

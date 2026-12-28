@@ -20,11 +20,11 @@ resource groups the human IDRome into 30 clusters of shared molecular grammar.
 
    p = Protein("MENDPRVRKFASDGAQWAIKWQKKSSGSPRNTTASSGEKSSDRPRSTSSGRRSSASS")
 
-   v = p.nardini.vector(seed=42)        # the 90-feature NARDINI+ vector
-   p.nardini.patterning(seed=42)        # just the 36 patterning z-scores
+   v = p.nardini.vector()               # the 90-feature NARDINI+ vector
+   p.nardini.patterning()               # just the 36 patterning z-scores
    p.nardini.composition()              # just the 54 compositional z-scores
-   p.nardini.gin_cluster(seed=42)       # the nearest human GIN grammar
-   print(p.nardini.gin_report(seed=42)) # the assignment, and how much to trust it
+   p.nardini.gin_cluster()              # the nearest human GIN grammar
+   print(p.nardini.gin_report())        # the assignment, and how much to trust it
 
    v["Frac K+R"]                        # one feature, by name
    v.values                             # the underlying array
@@ -34,14 +34,24 @@ Results are labelled NumPy containers
 (:class:`~sparrow.nardini.table.FeatureVector`), not DataFrames. Each is cached
 under its options, so asking again with the same ones is free.
 
-Seeds and scrambles
--------------------
+Exact or scrambled
+------------------
 
-The patterning z-scores come from scrambles, so pass a ``seed`` to make them
-reproducible; without one, they differ slightly each time they are computed
-(though a ``Protein`` still caches what it computed). ``num_scrambles`` sets how
-many scrambles are drawn (10,000 by default; the published protocol uses
-100,000).
+A patterning z-score needs the mean and variance the sequence's scrambles would
+have. By default sparrow computes them exactly, so nothing is sampled, no seed is
+needed, and the answer is the same every time. To estimate them from random
+scrambles instead, as the original NARDINI does, pass ``null_method="scramble"``:
+
+.. code-block:: python
+
+   p.nardini.vector(null_method="scramble", seed=42)
+   p.nardini.gin_cluster(null_method="scramble", seed=42)
+
+``num_scrambles`` sets how many scrambles are drawn (10,000 by default; the
+published protocol uses 100,000). It has to be given together with
+``null_method="scramble"``; on its own it is an error, so the method never changes
+without you asking. Pass a ``seed`` with scrambles to make the result reproducible. The
+GIN methods use the centroids that match the method - see :ref:`nardini-gin-references`.
 
 Background
 ----------

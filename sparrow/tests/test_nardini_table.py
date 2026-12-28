@@ -11,6 +11,7 @@ from sparrow.nardini import (
     load_reference_background,
     nardini_vectors,
 )
+from sparrow.nardini.patterning import DEFAULT_NUM_SCRAMBLES
 from sparrow.sparrow_exceptions import SparrowException
 
 HUMAN_IDR = "MENDPRVRKFASDGAQWAIKWQKKGWSTLTSRQKQTARAAMGIKLSPVAQPVQKVTRLSAPVALAYREVSTQPRVSTARD"
@@ -336,7 +337,7 @@ def test_protein_gin_methods_use_the_requested_reference():
     from sparrow.nardini import assign_gin_clusters, load_gin_reference
 
     p = Protein(HUMAN_IDR)
-    for name in ("analytical", "corrected", "published"):
+    for name in ("analytical", "scramble"):
         vector = p.nardini.vector(
             seed=42, backend=load_gin_reference(name).backend, null_method=load_gin_reference(name).null_method
         ).to_numpy()
@@ -486,3 +487,58 @@ def test_patterning_still_recomputes_for_different_options(monkeypatch):
 
     p.nardini.patterning(null_method="scramble", seed=1, num_scrambles=400)
     assert calls == [400], "a different scramble count must not reuse the cache"
+
+
+# =====================================================================
+# choosing the null method for a GIN assignment
+# =====================================================================
+
+
+def test_protein_gin_methods_take_a_null_method():
+    """Both nulls are reachable by name, and each is assigned to its own centroids."""
+    options = dict(num_scrambles=200, seed=1)
+    protein = Protein(HUMAN_IDR)
+
+    analytical = protein.nardini.gin_cluster(null_method="analytical")
+    scramble = protein.nardini.gin_cluster(null_method="scramble", **options)
+
+    assert analytical == protein.nardini.gin_cluster()
+    assert analytical == protein.nardini.gin_cluster(reference="analytical")
+    assert scramble == protein.nardini.gin_cluster(reference="scramble", **options)
+    assert scramble["distance"] != analytical["distance"]
+
+    report = protein.nardini.gin_report(null_method="scramble", **options)
+    assert f"distance to centroid   {scramble['distance']:.2f}" in report
+
+
+@pytest.mark.parametrize("method", ["vector", "patterning", "gin_cluster", "gin_report"])
+def test_protein_methods_refuse_a_scramble_count_without_the_scramble_null(method):
+    """The null method must not change without the caller naming it."""
+    with pytest.raises(SparrowException, match="num_scrambles requires null_method='scramble'"):
+        getattr(Protein(HUMAN_IDR).nardini, method)(num_scrambles=200, seed=1)
+
+
+def test_protein_gin_cluster_refuses_a_reference_from_the_other_null(monkeypatch):
+    """Refused before the vector is computed, since scrambling can be slow."""
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("the vector was computed before the options were checked")
+
+    monkeypatch.setattr("sparrow.nardini.vectors.nardini_vectors", unexpected)
+    with pytest.raises(SparrowException, match="different scales"):
+        Protein(HUMAN_IDR).nardini.gin_cluster(null_method="analytical", reference="scramble")
+
+
+def test_leaving_out_the_scramble_count_shares_the_default_count_cache():
+    key = Protein(HUMAN_IDR).nardini._cache_key
+    options = dict(
+        background=None,
+        seed=1,
+        typeset="8",
+        blob_size=5,
+        min_fraction=0.1,
+        backend="nardini",
+        null_method="scramble",
+    )
+
+    assert key(num_scrambles=None, **options) == key(num_scrambles=DEFAULT_NUM_SCRAMBLES, **options)

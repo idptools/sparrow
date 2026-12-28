@@ -1,13 +1,16 @@
-"""Regenerate the bundled NARDINI/GIN reference data in sparrow/data/nardini.
+"""Regenerate the published NARDINI/GIN reference data.
 
 The reference data are published alongside the GIN resource (Ruff et al. 2025)
 and are distributed under the MIT licence from
 https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-
 
 This script downloads them from their canonical locations, checks that the
-feature ordering matches sparrow's own NARDINI feature definitions, and writes
-the compact archives that ``sparrow.nardini`` loads at runtime. It is not needed
-to *use* sparrow - it exists so the bundled data can be audited and rebuilt.
+feature ordering matches sparrow's own NARDINI feature definitions, and writes the
+compositional backgrounds that ``sparrow.nardini`` loads at runtime to
+``sparrow/data/nardini``. It also writes the published GIN centroids to
+``docs/gin_centroids``; sparrow does not load those, but the ones it does load are
+refit from them by ``build_corrected_gin_reference.py``. This script is not needed to
+*use* sparrow - it exists so the bundled data can be audited and rebuilt.
 
 Usage
 -----
@@ -27,6 +30,8 @@ import numpy as np
 
 # make sure we import the in-tree sparrow
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
+from published_gin_centroids import PUBLISHED_CENTROID_FILE, write_published_centroids  # noqa: E402
 
 from sparrow.nardini.composition import COMPOSITION_FEATURE_NAMES  # noqa: E402
 from sparrow.nardini.groups import patterning_feature_names  # noqa: E402
@@ -121,9 +126,37 @@ def build_priors():
         print(f"wrote {os.path.basename(out)}  ({len(names)} features)")
 
 
-def build_centroids():
-    """Write the 30 x 90 human GIN centroid matrix."""
-    rows, url = _sheet_csv(PRIOR_SHEET_ID, "GIN_centroids")
+def _cluster_definitions():
+    """Download the published description and size of each human GIN cluster.
+
+    Returns
+    -------
+    tuple of dict
+        ``(descriptions, num_idrs)``, each keyed by cluster number.
+    """
+    rows, _ = _sheet_csv(CLUSTER_DEF_SHEET_ID, "Homo_sapiens_cluster_definitions")
+    header = rows[0]
+    cluster_col = header.index("Cluster")
+    desc_col = header.index("Description")
+    count_col = header.index("Number of IDRs")
+
+    descriptions, num_idrs = {}, {}
+    for row in rows[1:]:
+        if not row or row[cluster_col] == "":
+            continue
+        cluster = int(row[cluster_col])
+        descriptions[cluster] = row[desc_col]
+        num_idrs[cluster] = int(row[count_col])
+    return descriptions, num_idrs
+
+
+def build_published_centroids():
+    """Write the published 30 x 90 human GIN centroids to ``docs/gin_centroids``.
+
+    They do not match the vectors sparrow computes, so they are not part of the
+    package: ``build_corrected_gin_reference.py`` refits them.
+    """
+    rows, _ = _sheet_csv(PRIOR_SHEET_ID, "GIN_centroids")
     header = rows[0]
 
     # first column is the (unnamed) cluster index
@@ -143,61 +176,18 @@ def build_centroids():
         matrix.append([float(x) for x in row[1 : 1 + len(feature_names)]])
 
     matrix = np.asarray(matrix, dtype=np.float64)
-    if matrix.shape != (30, 90):
-        raise SystemExit(f"expected a 30 x 90 centroid matrix, got {matrix.shape}")
+    if matrix.shape != (30, 90) or clusters != list(range(30)):
+        raise SystemExit(f"expected centroids for clusters 0-29 and 90 features, got {matrix.shape} for {clusters}")
 
-    metadata = {
-        "source": url,
-        "source_repository": SOURCE_REPO,
-        "citation": CITATION,
-        "licence": "MIT",
-        "species": "Homo sapiens",
-        "description": (
-            "k-means centroids (k=30) of NARDINI+ z-score vectors for human IDRs "
-            "of length 100-300, clipped to +/-3. Defines the GIN clusters."
-        ),
-        "clip": 3.0,
-    }
-
-    out = os.path.join(OUTPUT_DIR, "gin_centroids_human_v1.npz")
-    max_len = max(len(n) for n in feature_names)
-    np.savez_compressed(
-        out,
-        feature_names=np.asarray(feature_names, dtype=f"<U{max_len}"),
-        clusters=np.asarray(clusters, dtype=np.int32),
-        centroids=matrix,
-        format_version=np.asarray(1),
-        metadata_json=np.asarray(json.dumps(metadata)),
-    )
-    print(f"wrote {os.path.basename(out)}  ({matrix.shape[0]} clusters)")
-
-
-def build_cluster_definitions():
-    """Write the human GIN cluster descriptions as a small CSV."""
-    rows, url = _sheet_csv(CLUSTER_DEF_SHEET_ID, "Homo_sapiens_cluster_definitions")
-    header = rows[0]
-
-    cluster_col = header.index("Cluster")
-    desc_col = header.index("Description")
-    count_col = header.index("Number of IDRs")
-
-    out = os.path.join(OUTPUT_DIR, "gin_cluster_definitions_human_v1.csv")
-    with open(out, "w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(["cluster", "description", "num_idrs"])
-        for row in rows[1:]:
-            if not row or row[cluster_col] == "":
-                continue
-            writer.writerow([int(row[cluster_col]), row[desc_col], int(row[count_col])])
-
-    print(f"wrote {os.path.basename(out)}  (from {url})")
+    descriptions, num_idrs = _cluster_definitions()
+    write_published_centroids(feature_names, matrix, descriptions, num_idrs)
+    print(f"wrote {PUBLISHED_CENTROID_FILE.name}  ({matrix.shape[0]} clusters)")
 
 
 if __name__ == "__main__":
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     build_priors()
-    build_centroids()
-    build_cluster_definitions()
+    build_published_centroids()
     print(
         "\nDone. Remember to update sparrow/data/nardini/SOURCES.md if the upstream data changed, "
         "and to rerun build_corrected_gin_reference.py if the published centroids did."

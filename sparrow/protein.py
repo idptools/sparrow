@@ -1737,9 +1737,9 @@ class Protein:
         Examples
         --------
         >>> p = Protein("MENDPRVRKFASDGAQWAIKWQKK")     # doctest: +SKIP
-        >>> p.nardini.vector(seed=42)["Frac K+R"]       # doctest: +SKIP
-        >>> p.nardini.patterning(seed=42)["pol-neg"]    # doctest: +SKIP
-        >>> p.nardini.gin_cluster(seed=42)              # doctest: +SKIP
+        >>> p.nardini.vector()["Frac K+R"]              # doctest: +SKIP
+        >>> p.nardini.patterning()["pol-neg"]           # doctest: +SKIP
+        >>> p.nardini.gin_cluster()                     # doctest: +SKIP
 
         Notes
         -----

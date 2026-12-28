@@ -31,6 +31,9 @@ same answers as the ``Protein`` it sits under, to the last bit.
      - NARDINI+ over a proteome: building compositional backgrounds, choosing a
        patterning backend, assigning GIN grammars and judging the
        assignments, and clustering your own grammars.
+   * - :doc:`../gin_centroids/index`
+     - To know why sparrow's GIN centroids are not the published ones, and how the
+       two compare.
    * - :doc:`polymer_models`
      - The polymer models as plain functions of a sequence.
    * - :doc:`annotations`
@@ -59,6 +62,7 @@ same answers as the ``Protein`` it sits under, to the last bit.
    patterning
    networks
    nardini
+   ../gin_centroids/index
    polymer_models
    annotations
    alignment

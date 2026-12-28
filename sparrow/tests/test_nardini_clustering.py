@@ -274,6 +274,19 @@ def test_describe_centroid_orders_by_magnitude_and_truncates():
     assert "a-a" not in described
 
 
+@pytest.mark.parametrize("spacing", [5, 9])
+def test_describe_centroid_breaks_ties_in_feature_order(spacing):
+    """Many features can tie at the clip, and which ones are named must not be arbitrary.
+
+    NumPy's default sort gets both of these spacings wrong.
+    """
+    names = [f"Frac {index}" for index in range(90)]
+    centroid = np.linspace(-1, 1, 90)
+    centroid[::spacing] = 3.0
+
+    assert describe_centroid(centroid, names) == f"high Frac 0, high Frac {spacing}, high Frac {2 * spacing}"
+
+
 def test_describe_centroid_says_so_when_nothing_stands_out():
     assert describe_centroid([0.1, -0.2], ["a-a", "Frac E"]) == "no distinctive features"
 
@@ -463,3 +476,20 @@ def test_does_not_warn_with_enough_sequences_per_cluster(planted):
 def test_reference_fit_rejects_relabeling_typed_vectors(diverse):
     with pytest.raises(SparrowException, match="must match"):
         build_gin_reference(diverse, null_method="scramble")
+
+
+def test_comparison_defaults_to_the_human_reference_with_the_same_null(diverse):
+    """A scramble-fit reference is compared with the scramble-fit human centroids."""
+    scramble = nardini_vectors(
+        dict(zip(diverse.names, diverse.sequences)),
+        background=load_reference_background("human"),
+        null_method="scramble",
+        num_scrambles=200,
+        seed=1,
+    )
+    reference = build_gin_reference(scramble, k=3, seed=0)
+
+    default = compare_gin_references(reference)
+    assert default["mean_distance"] == compare_gin_references(reference, "scramble")["mean_distance"]
+    with pytest.raises(SparrowException, match="scramble null against .* analytical null"):
+        compare_gin_references(reference, "analytical")

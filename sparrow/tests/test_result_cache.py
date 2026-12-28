@@ -39,7 +39,7 @@ SEQUENCE = "MEEEKKKKSSSTTTDDDQQQQQQQQNNNNYYGRGRGSSSSSSSSAEDKRQQQQNQQQQY"
 DOUBLED_KD = {residue: 2 * value for residue, value in AA_hydro_KD.items()}
 
 # few scrambles, so the NARDINI tests are quick
-NARDINI_ARGUMENTS = {"seed": 1, "num_scrambles": 20}
+NARDINI_ARGUMENTS = {"seed": 1, "null_method": "scramble", "num_scrambles": 20}
 
 # (method, the module and function it computes with, arguments, different arguments),
 # for the Protein methods that take arguments

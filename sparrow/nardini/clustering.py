@@ -16,8 +16,7 @@ it onto human ones::
     )
 
     background = build_background("my_idrome.fasta")
-    vectors = nardini_vectors("my_idrome.fasta", background=background,
-                              seed=42)
+    vectors = nardini_vectors("my_idrome.fasta", background=background)
 
     reference = build_gin_reference(vectors, k=30, seed=0)
     reference.save("my_idrome_grammars.npz")
@@ -59,14 +58,14 @@ different matter, and worth being honest about before you spend the compute:
   readable but is not the published label.
 
 So the realistic goal is "build my own clusters, and measure how close they are to
-the published ones", which is what :func:`compare_gin_references` reports. (The
-corrected human reference sparrow bundles sidesteps the problem by refitting from
-the published centroids rather than clustering afresh - see
-``devtools/scripts/build_corrected_gin_reference.py``.)
+the human GIN ones", which is what :func:`compare_gin_references` reports. (The
+human references sparrow bundles sidestep the problem: they were refit from the
+published centroids rather than clustered afresh. See :ref:`gin-centroid-comparison`.)
 
 Cost
 ----
-The clustering itself takes seconds. The vectors are the expensive part, at
+The clustering itself takes seconds. So do the vectors of a few hundred IDRs with the
+default, analytical null. With scrambles the vectors are the expensive part, at
 roughly 90 ms per IDR at 1,000 scrambles and 240 ms at 10,000 (for a 200-residue
 IDR), so a 25,000-IDR proteome is around 40 minutes or 1.7 hours single-core. It
 parallelizes trivially over sequences, and
@@ -78,7 +77,7 @@ import warnings
 import numpy as np
 
 from sparrow.nardini.gin import GIN_CLIP, GINReference
-from sparrow.nardini.patterning import DEFAULT_BACKEND, _null_method
+from sparrow.nardini.patterning import DEFAULT_BACKEND, resolve_null_method
 from sparrow.sparrow_exceptions import (
     ClusteringQualityWarning,
     SparrowException,
@@ -122,7 +121,8 @@ def describe_centroid(centroid, feature_names, n=DEFAULT_DESCRIPTION_FEATURES):
 
     Reads the centroid's most extreme features and renders them in the language
     that fits each kind: patterning features describe *arrangement* (blocky versus
-    well-mixed), compositional ones describe *content* (high versus low).
+    well-mixed), compositional ones describe *content* (high versus low). Features
+    that are equally extreme are taken in feature order.
 
     Parameters
     ----------
@@ -152,8 +152,9 @@ def describe_centroid(centroid, feature_names, n=DEFAULT_DESCRIPTION_FEATURES):
             f"describe_centroid needs a 1D centroid matching {len(names)} feature names, got shape {centroid.shape}"
         )
 
+    # features often tie at the clip, so sort stably: ties are then named in feature order
     phrases = []
-    for index in np.argsort(-np.abs(centroid)):
+    for index in np.argsort(-np.abs(centroid), kind="stable"):
         value = centroid[index]
         if abs(value) < _DESCRIPTION_MIN_Z or len(phrases) >= n:
             break
@@ -321,7 +322,7 @@ def build_gin_reference(
         resolved_backend = backend or DEFAULT_BACKEND
         num_sequences = vectors.shape[0]
 
-    null_method = _null_method(resolved_backend, null_method)
+    null_method = resolve_null_method(resolved_backend, null_method)
     if vectors.shape[1] != len(names):
         raise SparrowException(f"Got {vectors.shape[1]} features but {len(names)} feature names.")
 
@@ -379,9 +380,9 @@ def build_gin_reference(
         "num_sequences": int(num_sequences),
         "inertia": float(inertia),
         "note": (
-            "Derived clusters, not the published GIN reference. Descriptions are "
+            "Derived clusters, not the human GIN reference. Descriptions are "
             "generated from centroid extremes unless supplied. Cluster numbers are "
-            "ordered by size and are not comparable to published cluster numbers."
+            "ordered by size and are not comparable to GIN cluster numbers."
         ),
     }
 
@@ -413,7 +414,8 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
         Your clusters, typically from :func:`build_gin_reference`.
     other : GINReference or str, optional
         What to compare against: a reference, or the name of a bundled one.
-        Defaults to the corrected human GIN reference.
+        Defaults to the bundled human GIN reference with the same null method as
+        ``reference``: ``'analytical'``, or ``'scramble'`` for scrambles.
     clip : float, optional
         Unused in the distance itself - both sets of centroids already live in
         clipped space - but recorded in the summary for provenance. Default 3.0.
@@ -444,7 +446,7 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If the two references have different feature spaces or different backends,
+        If the two references have different feature spaces, backends or null methods,
         or if either has more clusters than the other can pair with.
 
     Examples
@@ -457,7 +459,7 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
 
     from sparrow.nardini.gin import _resolve_reference
 
-    other = _resolve_reference(other)
+    other = _resolve_reference(other, reference.null_method)
 
     if tuple(reference.feature_names) != tuple(other.feature_names):
         raise SparrowException(
@@ -467,8 +469,9 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
         )
     if reference.backend != other.backend or reference.null_method != other.null_method:
         raise SparrowException(
-            f"Cannot compare centroids in '{reference.backend}' space against "
-            f"'{other.backend}' space - the statistics are on different scales."
+            f"Cannot compare centroids in '{reference.backend}' space with the {reference.null_method} null "
+            f"against '{other.backend}' space with the {other.null_method} null - the scores are on "
+            "different scales."
         )
 
     # Squared Euclidean, matching assign_gin_clusters and

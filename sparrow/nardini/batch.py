@@ -7,11 +7,10 @@ once, up front, and afterwards ``p.nardini.vector(...)`` is free::
 
     from sparrow.nardini import nardini_proteins
 
-    proteins = nardini_proteins(idr_sequences, seed=42,
-                                show_progress=True)
+    proteins = nardini_proteins(idr_sequences, show_progress=True)
 
-    proteins["IDR1"].nardini.vector(seed=42)   # cached, instant
-    proteins["IDR1"].nardini.gin_cluster(seed=42)
+    proteins["IDR1"].nardini.vector()   # cached, instant
+    proteins["IDR1"].nardini.gin_cluster()
 
 Input and output shapes match: pass a dict and you get a dict back with the same
 keys, pass a list and you get a list in the same order. Sequences become new
@@ -36,7 +35,8 @@ is computed for a whole chunk at once, which needs no scrambles at all.
 
 Cost
 ----
-Roughly 90 ms per IDR at 1,000 scrambles and 240 ms at 10,000 (200-residue IDR)
+With the default, analytical null, a few milliseconds per IDR. With scrambles,
+roughly 90 ms per IDR at 1,000 scrambles and 240 ms at 10,000 (200-residue IDR)
 on one core, so a 25,000-IDR proteome is about 40 minutes or 1.7 hours serially -
 divided by however many cores you give it. Worker start-up costs about a second
 each because sparrow has to be imported in every process, which is why this is
@@ -362,13 +362,17 @@ def nardini_proteins(
         ``p.nardini.vector()`` with no arguments hits the cached result. Pass your
         own for a non-human proteome, or None for patterning features only.
     null_method : {'analytical', 'scramble'}, optional
-        NARDINI and IWD default to population moments. Kappa supports sampling only.
+        How the null mean and variance are found: ``'analytical'`` computes them
+        exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
+        default analytical, except for the ``'kappa'`` backend, which has no closed
+        form and always scrambles. See
+        :func:`sparrow.nardini.patterning.resolve_null_method`.
     num_scrambles : int, optional
-        Scrambles per sequence for the patterning null. Default 10,000. This is
-        the main cost lever and the cost is linear in it.
+        Scrambles per sequence for the ``'scramble'`` null. Only allowed with that null.
+        Default 10,000. The cost of that null is linear in it.
     seed : int or None, optional
-        Seed for reproducible patterning z-scores. Strongly recommended: without
-        it a rerun gives different numbers, and you cannot cheaply recompute one
+        Seed for the ``'scramble'`` null; the analytical one does not use it.
+        Strongly recommended with scrambles: without it a rerun gives different numbers, and you cannot cheaply recompute one
         sequence to match.
     typeset : {'8', '9'}, optional
         Residue grouping. Default ``'8'``.
@@ -429,9 +433,9 @@ def nardini_proteins(
     --------
     >>> proteins = nardini_proteins(                        # doctest: +SKIP
     ...     {"IDR1": "MEEEKKK...", "IDR2": "QQQQNNN..."},
-    ...     seed=42, show_progress=True,
+    ...     show_progress=True,
     ... )
-    >>> proteins["IDR1"].nardini.vector(seed=42)["Frac K+R"]
+    >>> proteins["IDR1"].nardini.vector()["Frac K+R"]
     ...                                                     # doctest: +SKIP
 
     See Also

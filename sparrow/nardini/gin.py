@@ -18,42 +18,29 @@ what you want for anything else). :meth:`GINReference.save` and
 
 Which human centroids?
 ----------------------
-sparrow bundles three sets of the 30 human GIN centroids, listed in
-:data:`GIN_REFERENCES`:
+sparrow bundles two sets of the 30 human GIN centroids, one for each way of
+computing the patterning z-scores. They are listed in :data:`GIN_REFERENCES`:
 
 ``'analytical'`` (the default)
-    The human clusters refit from the corrected centroids using exact permutation
-    moments and the same fitting cohort, compositional prior and clipping.
+    For vectors with the analytical null, sparrow's default.
 
-``'corrected'``
-    The published clusters refit to vectors computed the way sparrow computes
-    them. The published GIN vectors were built with the ``nardini`` package's
-    patterning windows, which include one trailing window of ``b - 1`` residues
-    normalized as if it held ``b`` - an off-by-one that sparrow does not
-    reproduce (see :mod:`sparrow.nardini.patterning`). These centroids were
-    obtained by starting k-means from the published centroids and running it to
-    convergence on corrected vectors of the same 4,529 IDRs, so each cluster keeps
-    its published number and description, and no centroid moves by more than
-    about 0.1% of the (squared) spacing between clusters. 99% of those IDRs, and
-    97% of the 24,508 in the human IDRome, keep their published cluster. Almost
-    every IDR that moves sat on a boundary to begin with: their median published
-    separation is 0.3, against 5.0 for all IDRs, and 92% move to the cluster that
-    was already their runner-up.
+``'scramble'``
+    For vectors with the scramble null.
 
-``'published'``
-    The centroids exactly as published by Ruff et al. (2025). Assigning sparrow's
-    vectors to these is what the NARDINI+ Colab notebook does - its own patterning
-    code also uses the complete windows - and it reproduces 97.5% of the published
-    cluster calls. Use it when you want to compare against the paper's
-    assignments directly.
+Each is named after the ``null_method`` of the vectors it goes with. Both describe the
+clusters of Ruff et al. (2025), with the same numbers and descriptions, but neither
+holds the coordinates from the paper. Those were fit to vectors that include one
+incomplete patterning window per sequence, an error that sparrow does not reproduce
+(see :mod:`sparrow.nardini.patterning`), so sparrow refits the centroids to vectors
+computed the way it computes them. About 97% of human IDRs keep the cluster the paper
+gives them. :ref:`gin-centroid-comparison` explains the refit and compares the centroids
+before and after, and
+``sparrow/data/nardini/SOURCES.md`` records how the bundled files were made.
 
-``devtools/scripts/build_corrected_gin_reference.py`` rebuilds the corrected set,
-and ``sparrow/data/nardini/SOURCES.md`` records where both come from.
-
-Whichever reference is used, the vectors and the centroids must live in the same
-space. A reference records the patterning backend it was built from, and
-:func:`assign_gin_clusters` refuses a vector computed with a different one, since
-those are different statistics on different scales. For example::
+The vectors and the centroids must live in the same space. A reference records the
+patterning backend and null method it was built from, and :func:`assign_gin_clusters`
+refuses a vector computed with a different one. Left to choose, it uses the bundled
+centroids that match the vectors' null method. For example::
 
     from sparrow.nardini import (
         load_reference_background,
@@ -62,11 +49,12 @@ those are different statistics on different scales. For example::
     )
 
     background = load_reference_background("human")
-    result = nardini_vectors("my_idrs.fasta", background=background,
-                             seed=42)
-    assign_gin_clusters(result)  # analytical centroids
-    sampled = nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)
-    assign_gin_clusters(sampled, reference="published")
+    result = nardini_vectors("my_idrs.fasta", background=background)
+    assign_gin_clusters(result)                           # analytical centroids
+
+    scrambled = nardini_vectors("my_idrs.fasta", background=background,
+                                null_method="scramble", seed=42)
+    assign_gin_clusters(scrambled)                        # scramble centroids
 
 The assignment procedure, following the reference implementation:
 
@@ -147,13 +135,14 @@ at all - but the GIN label is not.
 import csv
 import json
 import os
+import warnings
 
 import numpy as np
 
 from sparrow.nardini.composition import COMPOSITION_FEATURE_NAMES
 from sparrow.nardini.groups import patterning_feature_names
-from sparrow.nardini.patterning import DEFAULT_BACKEND, _null_method
-from sparrow.sparrow_exceptions import SparrowException
+from sparrow.nardini.patterning import DEFAULT_BACKEND, resolve_null_method
+from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
 
 __all__ = [
     "GIN_CLIP",
@@ -167,7 +156,7 @@ __all__ = [
 ]
 
 #: NARDINI+ z-scores are clipped to +/- this value before distances are computed,
-#: because the published centroids were derived from clipped vectors.
+#: because the centroids were derived from clipped vectors.
 GIN_CLIP = 3.0
 
 #: A sequence drawn from the same population as the background has compositional
@@ -183,12 +172,12 @@ TYPICAL_COMPOSITION_RMS_Z = 2.0
 TYPICAL_MAX_SATURATED = 5
 
 #: The bundled human GIN references, mapping the name you pass to
-#: :func:`load_gin_reference` onto a one-line summary. See the module docstring
-#: for how the two differ.
+#: :func:`load_gin_reference` onto a one-line summary. Each is named after the null
+#: method of the vectors its centroids were fit to, which is how the matching one is
+#: found when vectors are assigned without naming a reference.
 GIN_REFERENCES = {
-    "analytical": "complete-window NARDINI with exact permutation moments (default)",
-    "corrected": "published clusters refit to n - b + 1 patterning windows with scramble-fit moments",
-    "published": "the centroids as published by Ruff et al. (2025), fit to n - b + 2 windows",
+    "analytical": "human GIN centroids for vectors with the analytical null (default)",
+    "scramble": "human GIN centroids for vectors with the scramble null",
 }
 
 #: The human reference used unless another is requested.
@@ -203,24 +192,41 @@ _REFERENCE_FILES = {
         "nardini/gin_centroids_human_analytical_v1.npz",
         "nardini/gin_cluster_definitions_human_analytical_v1.csv",
     ),
-    "corrected": (
-        "nardini/gin_centroids_human_corrected_v1.npz",
-        "nardini/gin_cluster_definitions_human_corrected_v1.csv",
-    ),
-    "published": (
-        "nardini/gin_centroids_human_v1.npz",
-        "nardini/gin_cluster_definitions_human_v1.csv",
+    "scramble": (
+        "nardini/gin_centroids_human_scramble_v1.npz",
+        "nardini/gin_cluster_definitions_human_scramble_v1.csv",
     ),
 }
 
 
-def _archive_backend(data):
-    backend = str(data["backend"]) if "backend" in data.files else "nardini"
-    if ("format_version" not in data.files or int(data["format_version"]) < 2) and backend in ("nardini", "iwd"):
+def _archive_score_space(archive):
+    """The backend and null method a saved reference's centroids were fit with.
+
+    Archives have recorded this in three ways. Format 1 predates the analytical
+    null, so its centroids always come from scrambles. Format 2 put the null method
+    in the backend's name, as in ``'nardini_scramble'``. Format 3 stores it
+    separately.
+
+    Parameters
+    ----------
+    archive : numpy.lib.npyio.NpzFile
+        An open reference archive.
+
+    Returns
+    -------
+    tuple of str
+        ``(backend, null_method)``.
+    """
+    backend = str(archive["backend"]) if "backend" in archive.files else DEFAULT_BACKEND
+    format_version = int(archive["format_version"]) if "format_version" in archive.files else 1
+
+    if format_version < 2:
         return backend, "scramble"
     if backend.endswith("_scramble"):
         return backend.removesuffix("_scramble"), "scramble"
-    return backend, _null_method(backend, str(data["null_method"]) if "null_method" in data.files else None)
+
+    null_method = str(archive["null_method"]) if "null_method" in archive.files else None
+    return backend, resolve_null_method(backend, null_method)
 
 
 class GINReference:
@@ -251,6 +257,9 @@ class GINReference:
         :func:`~sparrow.nardini.clustering.build_gin_reference` records whichever
         backend produced its vectors, and
         :func:`assign_gin_clusters` refuses to mix the two.
+    null_method : str
+        The null method those vectors were z-scored with, ``'analytical'`` or
+        ``'scramble'``. It is checked in the same way.
     """
 
     def __init__(
@@ -271,7 +280,7 @@ class GINReference:
         self.num_idrs = dict(num_idrs or {})
         self.metadata = dict(metadata or {})
         self.backend = str(backend)
-        self.null_method = _null_method(self.backend, null_method)
+        self.null_method = resolve_null_method(self.backend, null_method)
 
         if self.centroids.shape != (self.clusters.size, len(self.feature_names)):
             raise SparrowException(
@@ -367,7 +376,7 @@ class GINReference:
             def load_json(key):
                 return json.loads(str(data[key])) if key in data.files else {}
 
-            backend, null_method = _archive_backend(data)
+            backend, null_method = _archive_score_space(data)
             return cls(
                 feature_names=[str(name) for name in data["feature_names"]],
                 clusters=data["clusters"],
@@ -426,7 +435,7 @@ class GINReference:
         Squared Euclidean, so it is directly comparable to the distances reported
         by :func:`assign_gin_clusters` and
         :func:`~sparrow.nardini.clustering.compare_gin_references`, which use the
-        same convention. About 17.8 for both bundled human references.
+        same convention. About 17.8 for each bundled human reference.
 
         Describes how tightly packed the cluster structure is.
 
@@ -473,10 +482,9 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     Parameters
     ----------
     name : str, optional
-        Which centroids, one of :data:`GIN_REFERENCES`: ``'analytical'`` (default), ``'corrected'``,
-        the published clusters refit to sparrow's patterning windows, or
-        ``'published'``, the centroids exactly as published. See the module
-        docstring for how they differ.
+        Which centroids, one of :data:`GIN_REFERENCES`: ``'analytical'`` (default)
+        for vectors with the analytical null, or ``'scramble'`` for vectors with
+        the scramble null. See the module docstring for where they come from.
 
     Returns
     -------
@@ -492,9 +500,8 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
 
     Notes
     -----
-    The published data are redistributed from the GIN resource under the MIT
-    licence, and the corrected centroids are derived from them. Please cite Ruff
-    et al. (2025) if you use either - see ``sparrow/data/nardini/SOURCES.md``.
+    Both sets are derived from the GIN resource, under its MIT licence. Please cite
+    Ruff et al. (2025) if you use either - see ``sparrow/data/nardini/SOURCES.md``.
 
     Examples
     --------
@@ -503,8 +510,8 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     30
     >>> reference.describe(7)
     'D/E-tracts'
-    >>> load_gin_reference("published").describe(7)
-    'D/E-tracts'
+    >>> load_gin_reference("scramble").null_method
+    'scramble'
     """
     import sparrow
 
@@ -524,7 +531,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         )
 
     with np.load(centroid_path, allow_pickle=False) as data:
-        backend, null_method = _archive_backend(data)
+        backend, null_method = _archive_score_space(data)
         feature_names = [str(x) for x in data["feature_names"].tolist()]
         clusters = np.asarray(data["clusters"], dtype=int)
         centroids = np.asarray(data["centroids"], dtype=np.float64)
@@ -560,20 +567,25 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     return reference
 
 
-def _resolve_reference(reference):
+def _resolve_reference(reference, null_method="analytical"):
     """Turn a ``reference`` argument into a GINReference.
 
     Parameters
     ----------
     reference : GINReference, str or None
-        A reference object, the name of a bundled one, or None for the default.
+        A reference object, the name of a bundled one, or None for the bundled one
+        that matches ``null_method``.
+    null_method : {'analytical', 'scramble'}, optional
+        The null method of the vectors the reference is for. Default
+        ``'analytical'``, which is also sparrow's default for vectors.
 
     Returns
     -------
     GINReference
     """
     if reference is None:
-        return load_gin_reference()
+        # each bundled reference is named after the null method it goes with
+        return load_gin_reference(null_method)
     if isinstance(reference, str):
         return load_gin_reference(reference)
     return reference
@@ -589,9 +601,9 @@ def gin_cluster_definitions(as_dataframe=False, reference=None):
         False, which returns plain dictionaries and needs no pandas.
     reference : GINReference or str, optional
         Whose definitions: a reference object, or the name of a bundled one.
-        Default the analytical human reference. The descriptions are the
-        published ones either way; ``num_idrs`` counts the human IDRs assigned to
-        each cluster by that reference's centroids.
+        Default the analytical human reference. The bundled references share their
+        descriptions; ``num_idrs`` counts the human IDRs assigned to each cluster by
+        that reference's centroids.
 
     Returns
     -------
@@ -603,8 +615,8 @@ def gin_cluster_definitions(as_dataframe=False, reference=None):
     >>> definitions = gin_cluster_definitions()
     >>> definitions[7]["description"]
     'D/E-tracts'
-    >>> gin_cluster_definitions(reference="published")[7]["num_idrs"]
-    763
+    >>> definitions[7]["num_idrs"]
+    752
     """
     resolved = _resolve_reference(reference)
     if as_dataframe:
@@ -795,6 +807,41 @@ class GINAssignment:
         ]
 
 
+def _check_same_score_space(backend, null_method, reference):
+    """Check that vectors were computed the way a reference's centroids were.
+
+    Parameters
+    ----------
+    backend : str
+        The vectors' patterning backend.
+    null_method : str
+        The vectors' null method.
+    reference : GINReference
+        The centroids they are to be assigned to.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If either differs, with what to do about it.
+    """
+    if backend == reference.backend and null_method == reference.null_method:
+        return
+
+    options = [
+        f"recompute with nardini_vectors(..., backend='{reference.backend}', null_method='{reference.null_method}')",
+        "build a reference from vectors like these with build_gin_reference()",
+    ]
+    if backend == DEFAULT_BACKEND:
+        # only the null method differs, and a bundled reference exists for each
+        options.insert(0, f"pass reference='{null_method}', which matches these vectors")
+
+    raise SparrowException(
+        f"Cannot assign a '{backend}' vector with the {null_method} null against centroids defined in "
+        f"'{reference.backend}' space with the {reference.null_method} null - the scores are on different "
+        f"scales, so the labels would be meaningless. Either {', or '.join(options)}."
+    )
+
+
 def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     """Assign sequences to their nearest GIN cluster.
 
@@ -806,8 +853,10 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         ``(90,)`` of NARDINI+ z-scores in canonical feature order.
     reference : GINReference or str, optional
         Reference centroids: a :class:`GINReference`, or the name of a bundled
-        one (see :data:`GIN_REFERENCES`). Defaults to the analytical human GIN
-        reference; pass ``'published'`` for the centroids exactly as published.
+        one (see :data:`GIN_REFERENCES`). Defaults to the bundled centroids that
+        match the vectors' null method: ``'analytical'``, or ``'scramble'`` for
+        vectors made from scrambles. An array does not record its null method, so
+        name the reference when passing one.
     clip : float, optional
         Clip z-scores to ``[-clip, +clip]`` before computing distances. Default
         3.0, matching how the centroids were built. Pass None to disable, though
@@ -823,7 +872,14 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     ------
     sparrow.sparrow_exceptions.SparrowException
         If ``result`` has no compositional block (GIN needs the full 90-feature
-        vector), or if its width does not match the reference.
+        vector), if its backend or null method is not the reference's, or if its
+        width does not match the reference.
+
+    Warns
+    -----
+    sparrow.sparrow_exceptions.SparrowWarning
+        If ``result`` is an array and no ``reference`` is given, since the
+        analytical centroids then have to be assumed.
 
     See Also
     --------
@@ -837,12 +893,9 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     ...     load_reference_background, nardini_vectors, assign_gin_clusters
     ... )
     >>> background = load_reference_background("human")          # doctest: +SKIP
-    >>> result = nardini_vectors("my_idrs.fasta", background=background,
-    ...                          seed=42)   # doctest: +SKIP
+    >>> result = nardini_vectors("my_idrs.fasta", background=background)  # doctest: +SKIP
     >>> assign_gin_clusters(result).to_dataframe()               # doctest: +SKIP
     """
-    reference = _resolve_reference(reference)
-
     # accept either a NardiniResult or a bare array
     if hasattr(result, "zscores"):
         if not getattr(result, "has_composition", False):
@@ -862,23 +915,23 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         backend = getattr(result, "backend", DEFAULT_BACKEND)
         # Results saved before analytical scoring always used the sampled null.
         null_method = getattr(result, "null_method", "scramble")
-        if backend != reference.backend or null_method != reference.null_method:
-            hint = (
-                "Recompute with nardini_vectors(..., "
-                f"backend='{reference.backend}', null_method='{reference.null_method}'), or build a reference in "
-                f"'{backend}' space with build_gin_reference()."
-            )
-            raise SparrowException(
-                f"Cannot assign a '{backend}' vector against centroids defined in "
-                f"'{reference.backend}' space (vector null: {null_method}, reference null: {reference.null_method}) - the scores are on "
-                f"different scales, so the labels would be meaningless. " + hint
-            )
+        reference = _resolve_reference(reference, null_method)
+        _check_same_score_space(backend, null_method, reference)
 
         vectors = np.atleast_2d(np.asarray(result.zscores, dtype=np.float64))
         names = list(result.names)
     else:
         vectors = np.atleast_2d(np.asarray(result, dtype=np.float64))
         names = [f"seq_{i}" for i in range(vectors.shape[0])]
+        if reference is None:
+            warnings.warn(
+                "An array of z-scores does not record how they were computed, so they are assumed to use "
+                "the analytical null. Pass reference='analytical' to confirm that, or reference='scramble' "
+                "if they were computed from scrambles.",
+                SparrowWarning,
+                stacklevel=2,
+            )
+        reference = _resolve_reference(reference)
 
     n_features = len(reference.feature_names)
     if vectors.shape[1] != n_features:

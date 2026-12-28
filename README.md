@@ -177,11 +177,11 @@ from sparrow import Protein
 
 p = Protein("MENDPRVRKFASDGAQWAIKWQKK...")
 
-p.nardini.vector(seed=42)        # 90-feature NARDINI+ vector
-p.nardini.patterning(seed=42)    # just the 36 patterning z-scores
-p.nardini.composition()          # just the 54 compositional z-scores
-p.nardini.gin_cluster(seed=42)   # nearest human GIN grammar
-print(p.nardini.gin_report(seed=42))
+p.nardini.vector()        # 90-feature NARDINI+ vector
+p.nardini.patterning()    # just the 36 patterning z-scores
+p.nardini.composition()   # just the 54 compositional z-scores
+p.nardini.gin_cluster()   # nearest human GIN grammar
+print(p.nardini.gin_report())
 ```
 
 For a set of sequences:
@@ -215,7 +215,7 @@ proteins["IDR1"].nardini.vector()   # cached, instant
 proteins["IDR1"].nardini.gin_cluster()
 ```
 
-It takes sequences or `Protein` objects, as a dict or a list, and returns the same shape back — `Protein` objects are populated in place. On 160 human IDRs at 1,000 scrambles: 10.0 s on one core, 1.5 s on eight. Parallelism does not change the numbers; per-sequence seeds derive from the sequence rather than its position in the batch, so the result is identical however it was chunked.
+It takes sequences or `Protein` objects, as a dict or a list, and returns the same shape back — `Protein` objects are populated in place. With scrambles (below), 160 human IDRs at 1,000 scrambles take 10.0 s on one core and 1.5 s on eight. Parallelism does not change the numbers; per-sequence seeds derive from the sequence rather than its position in the batch, so the result is identical however it was chunked.
 
 You can also **derive your own grammars** instead of assigning to the human ones, which is what you want for a non-human proteome or a designed library:
 
@@ -235,6 +235,13 @@ than composition alone predicts, negative means more evenly interspersed**. Only
 the compositional half uses the background — omit it to get just the 36 patterning
 features.
 
+The z-scores can be computed two ways, selected with `null_method`. The default, `'analytical'`, computes the null mean and variance exactly, so it needs no scrambles and no seed. `'scramble'` estimates them from random scrambles, as the original NARDINI does, and wants a `seed` to be reproducible. `num_scrambles` is only allowed with `null_method="scramble"`. Each has its own GIN centroids, and GIN assignment picks the matching set.
+
+```python
+nardini_vectors("my_idrs.fasta", background=background)                                    # exact
+nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)   # scrambles
+```
+
 Three patterning statistics are selectable via `backend`:
 
 | `backend` | statistic | notes |
@@ -246,13 +253,12 @@ Three patterning statistics are selectable via `backend`:
 `'nardini'` z-scores the raw asymmetry (**delta**); `'kappa'` z-scores delta divided by `delta_max`. Since `delta_max` depends only on composition and every scramble preserves it, that divisor cancels out of the z-score, and the two track each other closely (per-feature correlation 0.88–1.00, median 0.99). They are not identical, because `kappa_x` pads the ends — adding partial windows at both termini — and caps at 1. **`'kappa'` is provided for its bounded raw value**, not because it says something different about patterning. All three are vectorized over scrambles and all are fast enough to choose between on scientific grounds — at L=1000 and 10,000 scrambles, 0.81 s / 1.50 s / 1.45 s for `nardini` / `kappa` / `iwd`. Values are **not** comparable across backends, though; `result.backend` records which one produced them.
 
 GIN cluster assignment maps sequences onto the human GIN grammars
-(`'D/E-tracts'`, `'S patches'`, ...). By default it uses the published clusters
-refit to sparrow's patterning windows: the published GIN vectors came from the
-`nardini` package, whose windows include an off-by-one trailing window of `b - 1`
-residues, and sparrow scores only the `n - b + 1` complete windows. The refit
-keeps every cluster's number and description, and 97% of human IDRs keep their
-published cluster; pass `reference="published"` for the centroids exactly as
-published. Nearest-centroid assignment never abstains,
+(`'D/E-tracts'`, `'S patches'`, ...). The centroids are the published ones refit to
+match sparrow's vectors: the published GIN vectors came from the `nardini` package,
+which scores one incomplete window per sequence, and sparrow scores only the complete
+ones. The refit keeps every cluster's number and description, and 97% of human IDRs
+keep their published cluster; [`docs/gin_centroids`](docs/gin_centroids/index.rst)
+explains it and compares the two. Nearest-centroid assignment never abstains,
 so three diagnostics tell you when not to believe a label: `separation` (gap to the
 runner-up — small means the IDR sits *between* grammars), `composition_rms_z` (how
 far the sequence is from the reference IDRome — ~1 is typical, >2 is not), and
@@ -264,7 +270,7 @@ a human IDR is an extrapolation** — sparrow flags this rather than hiding it. 
 patterning half of the vector is unaffected and stays meaningful for any sequence,
 since it is scored against the sequence's own scrambles.
 
-The patterning calculation is vectorized over scrambles and skips the features
+With `null_method="scramble"`, the patterning calculation is vectorized over scrambles and skips the features
 the abundance gate has already excluded, making it ~100x faster than the
 reference implementation; a 1000-residue IDR at the published 100,000 scrambles
 takes ~7 s rather than ~13 min.

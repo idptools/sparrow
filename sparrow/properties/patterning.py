@@ -749,10 +749,33 @@ def iwd_zscore(
     sequences: str | Sequence[str] | encoding.EncodedBatch,
     target_residues: Sequence[str],
 ) -> NDArray[np.float64]:
-    """Ordinary IWD standardized by exact fixed-composition permutation moments.
+    """How clustered the target residues are, compared with chance.
 
-    Each null is uniform over placements of the same number of target residues
-    in a sequence of the same length. A point-mass null returns zero.
+    :func:`iwd` as a z-score: how many standard deviations each sequence's IWD sits
+    from the mean of its own shuffles. The mean and standard deviation are exact, over
+    every placement of the same number of target residues in a sequence of the same
+    length, so nothing is sampled and no seed is needed. Unlike the raw IWD, it can be
+    compared between sequences of different length and composition.
+
+    Parameters
+    ----------
+    sequences : str, sequence of str, or EncodedBatch
+        The batch.
+    target_residues : sequence of str
+        Residues that count as occupied positions.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``(n_sequences,)`` z-scores: positive when the target residues are more
+        clustered than chance, negative when they are more spread out. 0.0 where IWD
+        cannot vary - fewer than two target residues, or nothing else.
+
+    Examples
+    --------
+    >>> clustered, spread = iwd_zscore(["AAAAAQQQQQ", "AQAQAQAQAQ"], ["Q"])
+    >>> bool(clustered > 0 > spread)
+    True
     """
     batch = encoding.encode_batch(sequences)
     member = encoding.residue_membership(target_residues)

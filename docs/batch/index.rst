@@ -55,7 +55,7 @@ dicts:
            "FCR",
            {"charge_at_pH": {"pH": 6.0}},
            {"linear_sequence_profile": {"mode": "NCPR", "window_size": 9}},
-           {"nardini.vector": {"seed": 42}},
+           "nardini.vector",
        ],
        n_processes=8,
        show_progress=True,
@@ -63,7 +63,7 @@ dicts:
 
    p = proteins["IDR1"]
    p.charge_at_pH(pH=6.0)                         # already computed
-   p.nardini.vector(seed=42) # already computed
+   p.nardini.vector()                             # already computed
    p.charge_at_pH(pH=7.0)                         # computed now
 
 ``names`` can also be one dict, in which a name mapped to ``None`` uses its
@@ -127,8 +127,8 @@ What is computed for the whole batch
    * - ``nardini.vector``, ``patterning``, ``gin_cluster``, ``gin_report``
      - :func:`~sparrow.nardini.batch.nardini_proteins`, in ``n_processes``
        processes
-     - Scrambled once for each set of options; the GIN methods share the
-       default vector's scrambles
+     - Computed once for each set of options; the GIN methods share the
+       default vector
 
 Every other value is computed one protein at a time, by the method itself, so
 the call is the same if it gains a batch function later; none of them runs a

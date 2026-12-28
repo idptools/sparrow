@@ -67,6 +67,7 @@ CALLS = {
     "patterning.binary_asymmetry": lambda batch: patterning.binary_asymmetry(batch, ["E", "D"]),
     "patterning.patterning_percentile": lambda batch: patterning.patterning_percentile(batch, ["E", "K"], 5, 50, 3),
     "patterning.iwd": lambda batch: patterning.iwd(batch, ["E", "K", "S"]),
+    "patterning.iwd_zscore": lambda batch: patterning.iwd_zscore(batch, ["E", "K", "S"]),
     "patterning.iwd_charged_weighted": lambda batch: patterning.iwd_charged_weighted(batch, "-"),
     "patterning.bivariate_iwd_charged_weighted": patterning.bivariate_iwd_charged_weighted,
     "patterning.scd": patterning.scd,

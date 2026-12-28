@@ -24,8 +24,9 @@ compositional z-score is only as meaningful as the background behind it.
 
 Seeding
 -------
-NARDINI and IWD use exact moments. For a sampled backend, pass ``seed`` for
-reproducible z-scores. Each sequence's seed is derived from the master seed **and the
+The default, analytical null involves no random numbers, so its z-scores are the same
+on every run. With ``null_method="scramble"``, pass ``seed`` to make the patterning
+z-scores reproducible. Each sequence's seed is derived from the master seed **and the
 sequence itself**, never from its position in the batch. A given sequence
 therefore gets the same scramble stream whether it is scored alone, as part of a
 set, or as part of a differently-ordered set - which is what lets
@@ -36,10 +37,11 @@ a batch result.
 Backends
 --------
 The patterning statistic is selectable, and the choice is recorded on the result
-as ``result.backend``. Values from different backends are **not comparable** -
+as ``result.backend``, beside the null method as ``result.null_method``. Values from
+different backends are **not comparable** -
 they are different quantities on different scales - so the recorded backend is
-what stops them being mixed: GIN assignment refuses a vector whose backend does
-not match the centroids it is being assigned against.
+what stops them being mixed: GIN assignment refuses a vector whose backend or null
+method does not match the centroids it is being assigned against.
 """
 
 import hashlib
@@ -59,7 +61,7 @@ from sparrow.nardini.patterning import (
     DEFAULT_MIN_FRACTION,
     patterning_zscores,
     resolve_backend,
-    _null_method,
+    resolve_null_method,
 )
 from sparrow.nardini.table import FeatureTable
 from sparrow.sparrow_exceptions import SparrowException
@@ -121,7 +123,7 @@ class NardiniResult:
         self.composition_zscores = composition_zscores
         self.raw_patterning = raw_patterning
         self.raw_composition = raw_composition
-        self.null_method = _null_method(backend, null_method)
+        self.null_method = resolve_null_method(backend, null_method)
         self.backend = backend
 
     # .................................................................
@@ -281,8 +283,8 @@ class NardiniResult:
         ----------
         reference : sparrow.nardini.gin.GINReference or str, optional
             Reference centroids, or the name of a bundled set. Defaults to the
-            corrected human GIN reference; pass ``'published'`` for the
-            centroids exactly as published.
+            human GIN reference that matches this result's null method:
+            ``'analytical'``, or ``'scramble'`` for scrambles.
         clip : float, optional
             Clip applied to the z-scores before computing distances. Defaults to
             :data:`sparrow.nardini.gin.GIN_CLIP` (3.0).
@@ -294,7 +296,8 @@ class NardiniResult:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If this result has no compositional block.
+            If this result has no compositional block, or its backend or null
+            method is not the reference's.
 
         Examples
         --------
@@ -502,8 +505,8 @@ def nardini_vectors(
 
     This is step two of the NARDINI+ workflow. For each sequence it computes:
 
-    * 36 **patterning** z-scores, each against a null distribution built by
-      scrambling that sequence ``num_scrambles`` times; and
+    * 36 **patterning** z-scores, each against random arrangements of that
+      sequence's own residues; and
     * 54 **compositional** z-scores against ``background``, if one is given.
 
     Parameters
@@ -521,9 +524,13 @@ def nardini_vectors(
         need no background. Build one with
         :func:`sparrow.nardini.background.build_background`.
     null_method : {'analytical', 'scramble'}, optional
-        NARDINI and IWD default to population moments. Kappa supports sampling only.
+        How the null mean and variance are found: ``'analytical'`` computes them
+        exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
+        default analytical, except for the ``'kappa'`` backend, which has no closed
+        form and always scrambles. See
+        :func:`sparrow.nardini.patterning.resolve_null_method`.
     num_scrambles : int, optional
-        Scrambles used per sequence for the patterning null distribution.
+        Scrambles per sequence for the ``'scramble'`` null. Only allowed with that null.
         Default 10,000. The NARDINI paper uses 100,000; 1,000 is usually adequate
         for low-complexity sequences. Cost is linear in this value.
     seed : int or None, optional
@@ -605,7 +612,7 @@ def nardini_vectors(
     >>> from sparrow.nardini import build_background, nardini_vectors
     >>> background = build_background("idrome.fasta")            # doctest: +SKIP
     >>> result = nardini_vectors(                                 # doctest: +SKIP
-    ...     "my_idrs.fasta", background=background, seed=42
+    ...     "my_idrs.fasta", background=background
     ... )
     >>> result.to_dataframe().shape                               # doctest: +SKIP
     (12, 90)
@@ -624,7 +631,7 @@ def nardini_vectors(
             )
 
     backend = resolve_backend(backend)
-    null_method = _null_method(backend, null_method, num_scrambles)
+    null_method = resolve_null_method(backend, null_method, num_scrambles)
 
     if isinstance(background, (str, os.PathLike)):
         background = NardiniBackground.load(background)

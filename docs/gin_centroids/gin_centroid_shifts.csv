@@ -1,0 +1,31 @@
+Cluster,Description,Scramble,Analytical,Spacing
+0,Blocks of G & polar residues,0.0009,0.0075,21.7
+1,Blocks of P & polar residues,0.0025,0.0025,18.3
+2,"Blocks of negative, P, & G residues",0.0010,0.0010,23.0
+3,Small negative blocks,0.0046,0.0046,13.6
+4,"Weak negative charge, high N fraction",0.0031,0.0031,9.5
+5,"Blocks of positive, negative & P residues",0.0048,0.0047,19.9
+6,S patches,0.0022,0.0038,13.6
+7,D/E-tracts,0.0004,0.0003,19.5
+8,Blocks of negative & A residues,0.0162,0.0161,26.2
+9,Blocks of positive & negative residues,0.0080,0.0099,13.4
+10,"Well-mixed hydrophobics, enriched in M",0.0003,0.0003,13.6
+11,Q-tracts,0.0011,0.0011,27.3
+12,"Blocks of positive, negative & polar residues",0.0043,0.0043,15.0
+13,"Blocks of negative, P, & polar residues",0.0034,0.0034,13.9
+14,Blocks of positive & P residues,0.0077,0.0170,19.5
+15,T patches,0.0004,0.0004,20.0
+16,Blocks of polar residues,0.0067,0.0079,12.0
+17,Weak positive charge,0.0014,0.0044,8.6
+18,Large negative blocks with positive blocks,0.0080,0.0081,19.5
+19,"High negative fraction, specifically Es",0.0115,0.0114,13.0
+20,A blocks,0.0066,0.0066,18.3
+21,"Blocks of P, G, A, & polar residues",0.0004,0.0004,28.6
+22,Well-mixed P and G,0.0018,0.0018,54.6
+23,K blocks,0.0067,0.0067,24.1
+24,Weak negative charge,0.0077,0.0110,8.6
+25,Blocks of positive residues,0.0211,0.0408,12.0
+26,R patches,0.0141,0.0141,39.7
+27,P patches,0.0076,0.0076,11.5
+28,"High aromatic fraction, specifically Ys",0.0046,0.0046,17.4
+29,High R fraction,0.0006,0.0011,11.5

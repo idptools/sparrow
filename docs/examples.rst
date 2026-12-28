@@ -151,9 +151,10 @@ Step 2 -- compute every vector in parallel
 
 :func:`~sparrow.nardini.batch.nardini_proteins` accepts sequences or ``Protein``
 objects, as a dict or a list, and returns the same shape back. The expensive part
-is the scramble-based patterning null, which is why this is worth parallelizing:
-on 160 human IDRs at 1,000 scrambles it takes 10.0 s on one core and 1.5 s on
-eight.
+is the patterning half, most of all if you ask for scrambles
+(``null_method="scramble"``): on 160 human IDRs at 1,000 scrambles it takes 10.0 s on
+one core and 1.5 s on eight. The default computes the same z-scores exactly, in a few
+milliseconds per IDR.
 
 .. code-block:: python
 
@@ -161,7 +162,6 @@ eight.
 
    proteins = nardini_proteins(
        idrs,
-       seed=42,                 # pass one, or the numbers are not reproducible
        show_progress=True,
        on_error="skip",         # real proteomes contain unscoreable entries
    )
@@ -178,17 +178,17 @@ the options match the ones you computed with.
 
    protein = proteins["IDR1"]
 
-   vector = protein.nardini.vector(seed=42)
+   vector = protein.nardini.vector()
    vector["Frac K+R"]                 # one feature by name
    vector.values                      # the underlying (90,) array
 
    # nearest human GIN grammar, plus whether to believe it
-   record = protein.nardini.gin_cluster(seed=42)
+   record = protein.nardini.gin_cluster()
    print(record["description"], record["is_typical"])
 
    # stack the whole set into one matrix for clustering or a model
    matrix = np.vstack([
-       p.nardini.vector(seed=42).values
+       p.nardini.vector().values
        for p in proteins.values()
    ])
 

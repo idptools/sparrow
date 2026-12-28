@@ -65,8 +65,9 @@ Reference data
 * ``sparrow/data/elm_classes.tsv`` - the ELM class table (version 1.4, 2 April
   2024, 349 classes) that ``Protein.elms`` matches.
 * ``sparrow/data/nardini`` - the NARDINI+ compositional backgrounds of nine
-  species and the GIN centroids, as published and as refit, redistributed from
-  the GIN resource under the MIT licence (see :doc:`nardini`).
+  species, redistributed from the GIN resource under the MIT licence, and the GIN
+  centroids, refit from the published ones to match sparrow's vectors (see
+  :doc:`nardini` and :doc:`../gin_centroids/index`).
 
 :func:`sparrow.data_path` gives the absolute path of any of these files:
 
