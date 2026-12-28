@@ -14,9 +14,10 @@ against a reference set of IDRs. On top of that, the **GIN** resource groups the
 human IDRome into 30 clusters of shared molecular grammar, and this module can
 assign new sequences to them.
 
-There are two ways to compute the patterning z-scores, and each has its own GIN
-centroids: exactly, which is the default, or from random scrambles, as the original
-NARDINI does. See :ref:`nardini-null-methods`.
+Two options control how patterning is scored: ``backend``, which chooses what is
+measured, and ``null_method``, which chooses whether z-scores are exact (the default) or
+estimated from random scrambles, as the original NARDINI does.
+:ref:`nardini-patterning-options` explains both.
 
 It replaces sparrow's older ``sequence_analysis.grammar`` module, which has now
 been removed -- see :ref:`nardini-migration`.
@@ -235,8 +236,10 @@ with ``.to_dataframe()``.
 
 Key options:
 
-* ``null_method`` -- ``'analytical'`` (default) or ``'scramble'``; see
-  :ref:`nardini-null-methods`.
+* ``backend`` -- what the patterning features measure: ``'nardini'`` (default) or
+  ``'iwd'``. See :ref:`nardini-backends`.
+* ``null_method`` -- how they are z-scored: ``'analytical'`` (default, exact) or
+  ``'scramble'`` (from random shuffles). See :ref:`nardini-null-methods`.
 * ``num_scrambles`` -- scrambles per sequence for the ``'scramble'`` null, and only
   allowed with it. Default 10,000. The published protocol uses 100,000; 1,000 is
   usually adequate for low-complexity sequences. Cost is linear in this value.
@@ -251,190 +254,245 @@ Key options:
   serial, 3.9 s on four processes, 2.3 s on eight (6.1x). Use :func:`~sparrow.nardini.batch.nardini_proteins` instead if you want
   ``Protein`` objects back, or need to skip unscoreable sequences.
 * ``min_fraction`` -- abundance threshold, default 0.10; see below.
-* ``backend`` -- which patterning statistic to use; see the next section.
 * ``show_progress`` -- progress bar across sequences.
 
-.. _nardini-backends:
+.. _nardini-patterning-options:
 
-Choosing a patterning backend
------------------------------
+Choosing how patterning is scored
+---------------------------------
 
-"How non-randomly are these residues arranged?" can be quantified in more than
-one way. The ``backend`` argument selects between them.
-**It affects only the 36 patterning features** -- the 54 compositional features
-are computed identically regardless.
+All 36 patterning features are scored in the same way. sparrow measures how a
+sequence's residues are arranged, and asks how far that is from what you would get by
+shuffling the same residues at random:
+
+.. code-block:: text
+
+   z = (value for the sequence - mean over shuffles) / standard deviation over shuffles
+
+Two options control this, and they are independent of each other:
+
+* ``backend`` chooses **what is measured**: ``'nardini'`` (default) or ``'iwd'``.
+* ``null_method`` chooses **how the mean and standard deviation over shuffles are
+  found**: ``'analytical'`` (default), which calculates them exactly, or
+  ``'scramble'``, which estimates them from random shuffles.
 
 .. list-table::
    :header-rows: 1
-   :widths: 12 30 30 28
+   :widths: 14 17 41 28
 
    * - ``backend``
-     - Statistic
-     - Range / behaviour
-     - Use it when
+     - ``null_method``
+     - What you get
+     - GIN clusters
    * - ``'nardini'``
-       *(default)*
-     - The published NARDINI omega/kappa window asymmetry.
-     - Unbounded and positive; scales with how uneven the windows are.
-     - You want NARDINI, NARDINI+, or GIN. **Required for GIN cluster
-       assignment.**
-   * - ``'kappa'``
-     - sparrow's generalized kappa (``kappa_x``), normalized against the
-       maximally-segregated sequence.
-     - Bounded 0-1, so raw values are comparable between sequences before
-       z-scoring.
-     - You want a normalized, interpretable raw patterning value.
+     - ``'analytical'``
+     - **The default.** NARDINI's own statistic, with exact z-scores.
+     - Yes, with the ``'analytical'`` centroids
+   * - ``'nardini'``
+     - ``'scramble'``
+     - The same statistic, z-scored as the original NARDINI does it.
+     - Yes, with the ``'scramble'`` centroids
    * - ``'iwd'``
-     - sparrow's inverse-weighted distance -- a clustering metric over residue
-       positions.
-     - Unbounded; **ignores** ``blob_size`` entirely, since it has no window.
-     - You care about clustering at any lengthscale rather than within a fixed
-       window.
+     - ``'analytical'``
+     - How clustered the residues are, with exact z-scores.
+     - Only with centroids you build yourself
+   * - ``'iwd'``
+     - ``'scramble'``
+     - How clustered the residues are, z-scored from random shuffles.
+     - Only with centroids you build yourself
+
+If you are not sure, leave both alone: the defaults are what you want for NARDINI,
+NARDINI+ and GIN.
 
 .. code-block:: python
 
-   nardini_vectors(seqs, background=bg, backend="nardini")   # published NARDINI
-   nardini_vectors(seqs, background=bg, backend="kappa")     # normalized kappa_x
-   nardini_vectors(seqs, background=bg, backend="iwd")       # clustering-based
+   nardini_vectors(seqs, background=bg)                                    # the defaults
+   nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)   # as the original NARDINI
+   nardini_vectors(seqs, background=bg, backend="iwd")                     # clustering instead
 
-The backend used is recorded on the result as ``result.backend``, because the
-numbers are **not comparable across backends** -- do not mix them in one analysis
-or feed one backend's vectors into a model trained on another's.
+Neither option affects the 54 compositional features. Some of the other options only
+matter for one choice:
+
+* ``blob_size`` is the window size for ``'nardini'``. ``'iwd'`` has no window and
+  ignores it.
+* ``num_scrambles`` and ``seed`` are for ``'scramble'``. Giving ``num_scrambles`` with
+  ``'analytical'`` is an error; a ``seed`` is accepted, but does nothing.
+* ``typeset`` and ``min_fraction`` apply to every combination.
+
+Both choices are recorded on the result, as ``result.backend`` and
+``result.null_method``, and are worth reporting whenever you report the numbers. With
+scrambles, report ``num_scrambles`` and ``seed`` as well.
+
+.. _nardini-backends:
+
+What is measured: ``backend``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``backend="nardini"`` is the published NARDINI statistic. It slides a window of ``blob_size``
+residues (5 by default) along the sequence, works out how one-sided the balance between
+two groups of residues is in each window, and averages the squared difference from the
+balance in the whole sequence.
+
+* For one type, such as ``pos-pos``, the two groups are that type and everything else.
+  A positive z-score means the positive residues sit in blocks, and a negative one that
+  they are spread out more evenly than chance.
+* For a pair, such as ``pos-neg``, the two groups are the two types. A positive z-score
+  means they are **segregated from each other**, and a negative one that they are well
+  mixed.
+
+``backend="iwd"`` is sparrow's inverse-weighted distance. For each residue of a type it adds up
+``1 / distance`` to every other residue of that type, and it averages this over those
+residues. There is no window, so it picks up clustering at any length scale.
+
+* For one type, a positive z-score means its residues are close together, and a negative
+  one that they are spread out.
+* For a pair, **the two types are pooled into one group**. A positive ``pos-neg`` means
+  the charged residues are clustered together, whatever their sign. It does not tell you
+  whether the positive and negative ones are segregated from each other.
+
+.. important::
+   So the pair features have the same names with both backends, but they answer
+   different questions. Three 40-residue sequences show it (``pos-neg`` z-scores):
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 40 14 12 34
+
+      * - Sequence
+        - ``'nardini'``
+        - ``'iwd'``
+        - Arrangement
+      * - ``"E"*10 + "GS"*10 + "K"*10``
+        - +9.69
+        - +5.08
+        - An acidic block and a basic one, far apart
+      * - ``"GS"*5 + "EK"*10 + "GS"*5``
+        - -1.95
+        - +10.14
+        - One charged patch, with E and K alternating
+      * - ``"EGKS"*10``
+        - -1.98
+        - -3.02
+        - Charges spread evenly along the sequence
+
+   In the second one the charges are well mixed, which ``'nardini'`` reports, but they
+   are all in one place, which ``'iwd'`` reports.
+
+Use ``'nardini'`` for anything to do with NARDINI, NARDINI+ or GIN, and to ask whether
+two types are segregated from each other. Use ``'iwd'`` to ask whether residues are
+clustered without choosing a window size. Never mix the two in one analysis, or feed
+one's vectors into a model trained on the other's.
+
+The raw values differ as well. ``'nardini'``'s lie between 0 and 1, but how high they can
+go depends on the composition, and ``'iwd'``'s grow with the number of residues. Compare
+z-scores between sequences, not raw values.
+
+With ``'iwd'``, a pair scores exactly 0 when the two types cover the whole sequence, as
+``pos-neg`` does in one made only of E and K. The pooled residues then fill every
+position, however they are arranged, so there is nothing to measure.
+
+For the IWD z-score of any other set of residues, use
+:func:`sparrow.properties.patterning.iwd_zscore`. It gives the same values as ``'iwd'``
+with the exact null, for every feature that passes ``min_fraction``.
 
 .. _nardini-null-methods:
 
-Exact or scrambled z-scores
----------------------------
+How the null is found: ``null_method``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A patterning z-score compares a sequence's value with the mean and variance over
-random arrangements of the same residues. ``null_method`` chooses how those two
-numbers are found. The raw values are the same either way.
+Both methods use the same null: the sequence's own residues, in a random order, with
+every order equally likely. They only differ in how they get its mean and standard
+deviation, and the raw values are the same with either.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 18 46 36
+``null_method="analytical"`` calculates them exactly, over every possible arrangement at once.
+Nothing is sampled, so it needs no ``seed`` and gives the same answer every time.
 
-   * - ``null_method``
-     - Null mean and variance
-     - GIN centroids
-   * - ``'analytical'``
-       *(default)*
-     - Computed exactly, over every arrangement at once. No scrambles and no seed.
-       Not available for ``'kappa'``.
-     - ``'analytical'``
-   * - ``'scramble'``
-     - Fitted to ``num_scrambles`` random scrambles, as the original NARDINI does.
-     - ``'scramble'``
+``null_method="scramble"`` makes ``num_scrambles`` random shuffles (10,000 by default), measures each
+one, fits a gamma distribution to the values, and uses the mean and standard deviation of
+that fit, as the original NARDINI does. The answer changes slightly from run to run
+unless you pass a ``seed``, and it takes longer the more shuffles you ask for.
 
 .. code-block:: python
 
    exact = nardini_vectors(seqs, background=bg)
-   scrambled = nardini_vectors(seqs, background=bg, null_method="scramble", seed=42)
+   scrambled = nardini_vectors(
+       seqs, background=bg, null_method="scramble", num_scrambles=100000, seed=42
+   )
 
    exact.gin_clusters()        # uses the 'analytical' centroids
    scrambled.gin_clusters()    # uses the 'scramble' centroids
+
+Use ``'analytical'`` unless you need ``'scramble'``: to reproduce numbers made with
+scrambles, or to compare with the original ``nardini`` package on its own terms. Pick one
+for a whole analysis.
+
+The two agree closely. For 240 human IDRs of 100-300 residues, z-scores from 10,000
+scrambles differed from the exact ones by 0.016 (RMS; the largest difference was
+0.11), and one of the 240 GIN assignments changed.
 
 Scrambles have to be asked for by name: ``num_scrambles`` without
 ``null_method="scramble"`` is an error, so the method never changes without you saying
 so. Code written before the exact method needs ``null_method="scramble"`` added to give
 the numbers it always did - including code that passes only a ``seed``, which the exact
-method ignores. The method used is recorded as ``result.null_method``.
+method ignores.
 
-The two agree closely. For 240 human IDRs of 100-300 residues, z-scores from 10,000
-scrambles differed from the exact ones by 0.016 (RMS; the largest difference was
-0.11), and one of the 240 GIN assignments changed. The exact method takes a few
-milliseconds per IDR. Its cost grows with ``blob_size``, but hardly with the length
-of the sequence.
-
-.. _nardini-delta-vs-kappa:
-
-``'nardini'`` and ``'kappa'`` are close relatives
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-Worth being explicit about, because the naming invites confusion. Both are built
-on the same Das & Pappu window asymmetry, but they stop at different points:
-
-* ``'nardini'`` z-scores **delta** -- the mean squared deviation of the per-window
-  asymmetry from the whole-sequence asymmetry. This is the published NARDINI
-  statistic, and it is *unnormalized*.
-* ``'kappa'`` z-scores **kappa**, which is that same delta divided by
-  ``delta_max``: the delta of the most segregated arrangement of the same
-  composition. This is sparrow's :func:`~sparrow.properties.patterning.kappa_x`,
-  bounded 0-1.
-
-**The normalization itself changes nothing.** ``delta_max`` depends only on
-composition, and scrambling preserves composition exactly, so ``delta_max`` is the
-*same constant* for a sequence and for every member of its null distribution. A
-constant factor cancels out of a z-score.
-
-The two still differ, for two reasons that have nothing to do with the
-normalization. ``kappa_x`` scores a *winged* (end-padded) array, so it has
-partial windows at both ends where ``'nardini'`` has only the complete windows;
-and it caps values at 1, which is a nonlinear step. Measured over 63 IDR-like
-sequences at 4,000 scrambles, the per-feature z-scores correlate at 0.88-1.00
-(median 0.99), typically differ by 0.07, and occasionally by as much as 1 for a
-sequence where a type is concentrated at a terminus.
-
-So **``'kappa'`` is offered for its bounded raw value, not because it tells you
-something different** about patterning. Use ``'nardini'`` -- the default -- unless
-you have a specific reason not to. It is also the fastest of the three, and the
-only one GIN cluster assignment accepts.
-
-What the choice looks like in practice, on a blocky vs. a well-mixed E/K
-sequence (``"E" * 15 + "K" * 15`` and ``"EK" * 15``; ``pos-neg`` z-score, 500
-scrambles, ``seed=42``):
-
-.. code-block:: text
-
-   backend     blocky EK    mixed EK
-   nardini        +12.91       -1.22
-   kappa          +12.70       -1.38
-   iwd              0.00        0.00
-
-The two window-based statistics agree on the qualitative answer. ``iwd`` returns
-zero here for a legitimate reason worth understanding: with only E and K present,
-the merged ``{D,E,K,R}`` group covers *every* position, so the inverse-weighted
-distance cannot change under scrambling. The null is a point mass, and a z-score
-of 0 is the correct report. On real, compositionally diverse IDRs ``iwd``
-behaves normally.
+.. note::
+   ``null_method`` is not related to the null *models* in :mod:`sparrow.null`
+   (:doc:`../null/index`). Those make random sequences for you to compare anything with,
+   and some keep more than the composition, such as every pair of neighbouring residues.
+   NARDINI's null always keeps the composition and nothing else.
 
 .. _nardini-backend-performance:
 
-Backend performance
+How long each takes
 ^^^^^^^^^^^^^^^^^^^
 
-The historical scramble-fit backends are vectorized over scrambles, and all are fast enough that
-the choice is a scientific one. ``'nardini'``, the default, is now also the
-quickest: its inner loop skips the features and residue types that the abundance
-gate has already excluded, which the other two cannot do as cleanly. Wall-clock
-for 10,000 scrambles of a single sequence:
+With ``'analytical'``, ``'nardini'`` takes a few milliseconds per IDR and ``'iwd'`` less
+than one. The length of the sequence hardly matters, but ``'nardini'`` gets slower with a
+larger ``blob_size``.
+
+With ``'scramble'``, the time is proportional to ``num_scrambles`` and grows with length.
+For 10,000 scrambles of one sequence:
 
 .. code-block:: text
 
-   length     nardini     kappa       iwd
-     200        0.31 s    0.42 s    0.36 s
-     500        0.48 s    0.75 s    0.69 s
-    1000        0.78 s    1.28 s    1.36 s
+   length     nardini       iwd
+     200        0.31 s    0.36 s
+     500        0.48 s    0.69 s
+    1000        0.78 s    1.36 s
 
-At the published 100,000 scrambles, a 1000-residue IDR takes about 7 s, 12 s
-and 13 s respectively. For a whole proteome, divide by however many cores you
-give :func:`~sparrow.nardini.batch.nardini_proteins`.
+At the published 100,000 scrambles, a 1000-residue IDR takes about 7 s and 13 s
+respectively. For a whole proteome, divide by however many cores you give
+:func:`~sparrow.nardini.batch.nardini_proteins`.
 
-This is a recent change. ``'kappa'`` and ``'iwd'`` originally delegated to
-sparrow's Cython extensions, which score one sequence per call and made those
-backends 9-22x slower than ``'nardini'`` (9 minutes for that same 1000-residue
-IDR). Both statistics have since been reimplemented in vectorized NumPy, now in
-:mod:`sparrow.properties.patterning`, which evaluates a whole block of scrambles
-per call.
+.. _nardini-delta-vs-kappa:
 
-.. note::
-   The NumPy reimplementations carry their intermediates in ``float64`` where the
-   Cython extensions use C ``float``. For IWD both are double precision and agree
-   to ~1e-15; for kappa they agree to ~1e-6, and the NumPy value is the more
-   accurate of the two. ``sparrow/tests/test_properties_patterning.py`` pins both
-   claims, including a test that replays the Cython arithmetic in single
-   precision to demonstrate the residual gap is the compiled code's precision and
-   not an error here.
+Why there is no kappa backend
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``'nardini'`` z-scores **delta**: the mean squared deviation of the per-window
+asymmetry from the whole-sequence asymmetry. Das & Pappu's **kappa** is that same
+delta divided by ``delta_max``, the delta of the most segregated arrangement of the
+same composition.
+
+**That division makes no difference to a z-score.** ``delta_max`` depends only on
+composition, and every arrangement of a sequence has the same composition, so it is
+the same constant for the sequence and for its whole null distribution, and it
+cancels. That is true however accurately ``delta_max`` is estimated.
+
+sparrow's own :func:`~sparrow.properties.patterning.kappa_x` is slightly different
+again, because it pads the ends of the sequence so that residues near a terminus
+count in as many windows as the rest, where ``'nardini'`` uses only the complete
+windows. For 200 human IDRs of 40-300 residues, z-scores of ``kappa_x`` correlate
+with the ``'nardini'`` ones at 0.98-0.99. They typically differ by 0.1, and by 1.7 at
+most. The ends matter less in a longer sequence: for pairs such as ``pos-neg``, the
+typical difference falls from 0.13 below 80 residues to 0.08 from 150 up.
+
+kappa is still there as a property, where being bounded 0-1 makes it useful for
+comparing sequences directly: see :attr:`Protein.kappa <sparrow.protein.Protein.kappa>`
+for charge patterning, and
+:meth:`Protein.compute_kappa_x <sparrow.protein.Protein.compute_kappa_x>` for any
+other residue groups.
 
 Step 3 -- GIN cluster assignment
 --------------------------------
@@ -590,16 +648,15 @@ wrong produces plausible-looking but meaningless labels rather than an error:
 1. **It needs the full 90-feature vector.** A result computed without a
    ``background`` has only the 36 patterning features and raises.
 2. **The vector and reference must use the same backend and null method.** The
-   centroids were fit to vectors built with the NARDINI statistic, so a ``'kappa'`` or
-   ``'iwd'`` vector is on an entirely different scale. sparrow refuses rather than
-   assigning:
+   centroids were fit to vectors built with the NARDINI statistic, so an ``'iwd'``
+   vector is on an entirely different scale. sparrow refuses rather than assigning:
 
    .. code-block:: python
 
-      result = nardini_vectors(seqs, background=bg, backend="kappa")
+      result = nardini_vectors(seqs, background=bg, backend="iwd")
       result.gin_clusters()
-      # SparrowException: Cannot assign a 'kappa' vector with the scramble null
-      # against centroids defined in 'nardini' space with the scramble null - the
+      # SparrowException: Cannot assign a 'iwd' vector with the analytical null
+      # against centroids defined in 'nardini' space with the analytical null - the
       # scores are on different scales, so the labels would be meaningless. ...
 
 A plain array of z-scores does not record how it was computed, so sparrow cannot make
@@ -942,11 +999,11 @@ records its backend and ``assign_gin_clusters`` refuses to mix spaces:
 
 .. code-block:: python
 
-   kappa = nardini_vectors(seqs, background=bg, backend="kappa")
+   iwd = nardini_vectors(seqs, background=bg, backend="iwd")
 
-   assign_gin_clusters(kappa)                      # refused: the bundled centroids are 'nardini'
-   kappa_reference = build_gin_reference(kappa, k=10, seed=0)
-   assign_gin_clusters(kappa, reference=kappa_reference)  # fine: both in 'kappa' space
+   assign_gin_clusters(iwd)                        # refused: the bundled centroids are 'nardini'
+   iwd_reference = build_gin_reference(iwd, k=10, seed=0)
+   assign_gin_clusters(iwd, reference=iwd_reference)  # fine: both in 'iwd' space
 
 Did I recover GIN?
 ^^^^^^^^^^^^^^^^^^
@@ -1081,8 +1138,11 @@ easy to over-read them if you forget which is which.
 * **positive** -- that residue type is more segregated (blockier) than its own
   composition would predict;
 * **negative** -- more evenly interspersed than expected;
-* **zero** -- either the feature was not evaluated (see ``min_fraction``), or the
-  arrangement is exactly as expected.
+* **zero** -- the feature was not evaluated (see ``min_fraction``), or it cannot vary,
+  or the arrangement is exactly as expected.
+
+That is for the default ``'nardini'`` backend. With ``'iwd'``, a pair feature is about the
+two types pooled together -- see :ref:`nardini-backends`.
 
 Because the null is built from the sequence itself, these are directly comparable
 between sequences of different length and composition.
@@ -1118,10 +1178,11 @@ The upper triangle, including the diagonal, of the type-by-type matrix, named
    pro   P
    gly   G
 
-giving ``pol-pol``, ``pol-hyd``, ... ``gly-gly``. Diagonal entries measure one
-type against everything else; off-diagonal entries measure two types against each
-other. The names are the same for every backend -- what changes is the statistic
-behind them, so always record ``result.backend`` alongside the numbers.
+giving ``pol-pol``, ``pol-hyd``, ... ``gly-gly``. With the default ``'nardini'``
+backend, diagonal entries measure one type against everything else, and off-diagonal
+entries measure two types against each other. The names are the same with ``'iwd'``, but
+the off-diagonal entries then measure how clustered the two types are when pooled
+(:ref:`nardini-backends`), so always record ``result.backend`` alongside the numbers.
 
 Pass ``typeset='9'`` to break histidine out as its own type, which gives 45
 features. This matches ``TYPEALL_9x9`` in the reference ``nardini`` package.
@@ -1229,8 +1290,8 @@ in sparrow. Differences worth knowing about:
   read off its residue counts, and every patch found in one pass along it. The
   patterning half likewise: omega and the pair features are Das & Pappu's delta,
   computed by the same :mod:`sparrow.properties.patterning` function behind
-  ``kappa_x`` and ``patterning_percentile``, and the ``'kappa'`` and ``'iwd'``
-  backends call that module's kappa and IWD.
+  ``kappa_x`` and ``patterning_percentile``, and the ``'iwd'`` backend calls that
+  module's IWD.
 
   .. warning::
      One feature deliberately differs from its ``Protein`` counterpart.
@@ -1302,12 +1363,10 @@ sparrow's older grammar module -- ``sequence_analysis.grammar.compute_feature_ve
    * - ``Protein.extract_feature_vector()``
      - ``Protein.nardini.vector()``
    * - ``backend='kappa_cython'``
-     - ``backend='kappa'`` *(identical values)*
+     - ``backend='nardini'`` -- the published statistic, and the only one that
+       supports GIN *(close, but not identical; see below)*
    * - ``backend='iwd_combined'``
      - ``backend='iwd'`` *(identical to rounding, ~1e-15)*
-   * - *no equivalent*
-     - ``backend='nardini'`` -- the published statistic, and the only one that
-       supports GIN
    * - 50 composition features
      - the same 50, plus ``Frac Chain Expanding``, ``Disorder Promoting``,
        ``Iso point``, ``PPII``
@@ -1322,11 +1381,15 @@ sparrow's older grammar module -- ``sequence_analysis.grammar.compute_feature_ve
 
 Two things to know when you migrate:
 
-* **The patterning numbers do not change** if you keep the same statistic --
-  ``backend='kappa'`` and ``backend='iwd'`` reproduce the old values. The old
-  backend names are not accepted as aliases. Only switching to
-  ``backend='nardini'`` changes the numbers, because that is a different
-  statistic.
+* **The patterning numbers change if you used** ``'kappa_cython'``. Its closest
+  replacement, ``backend='nardini'``, gives very similar z-scores but not the same
+  ones (see :ref:`nardini-delta-vs-kappa`), so do not mix the two in one analysis.
+  Its raw values are still what
+  :meth:`Protein.compute_kappa_x <sparrow.protein.Protein.compute_kappa_x>` gives
+  with ``window_size=5``. ``'iwd_combined'`` users can switch to ``backend='iwd'``,
+  which reproduces the old raw values; add ``null_method="scramble"`` for z-scores
+  from scrambles, as the old module's were. The old backend names are not accepted
+  as aliases.
 * **The compositional z-scores will shift.** The old module bundled its own human
   IDR background, which was a *different* dataset from the published one (for
   example mean ``Hydrophobicity`` 3.81 vs. the published 3.41, ``FCR`` 0.24 vs.

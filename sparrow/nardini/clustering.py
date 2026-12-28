@@ -24,8 +24,8 @@ it onto human ones::
     assign_gin_clusters(vectors, reference=reference)
 
 Any backend works. The centroids record which statistic produced them, and
-``assign_gin_clusters`` refuses to mix spaces - so ``'kappa'`` vectors against
-``'kappa'`` centroids is fine, while ``'kappa'`` vectors against the bundled
+``assign_gin_clusters`` refuses to mix spaces - so ``'iwd'`` vectors against
+``'iwd'`` centroids is fine, while ``'iwd'`` vectors against the bundled
 ``'nardini'`` centroids is not.
 
 Reproducing the published clusters
@@ -322,7 +322,7 @@ def build_gin_reference(
         resolved_backend = backend or DEFAULT_BACKEND
         num_sequences = vectors.shape[0]
 
-    null_method = resolve_null_method(resolved_backend, null_method)
+    null_method = resolve_null_method(null_method)
     if vectors.shape[1] != len(names):
         raise SparrowException(f"Got {vectors.shape[1]} features but {len(names)} feature names.")
 

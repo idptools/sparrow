@@ -113,8 +113,8 @@ For scrambles of one sequence, which all share a length and a composition, two
 lower-level functions take arrays directly:
 :func:`~sparrow.properties.patterning.kappa_from_ternary` (computing
 ``delta_max`` once for the whole stack) and
-:func:`~sparrow.properties.patterning.iwd_from_masks`. NARDINI's ``'kappa'`` and
-``'iwd'`` backends use them.
+:func:`~sparrow.properties.patterning.iwd_from_masks`, which NARDINI's ``'iwd'``
+backend uses.
 
 Interpretation and Edge Cases
 -----------------------------

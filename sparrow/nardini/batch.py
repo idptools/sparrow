@@ -362,18 +362,17 @@ def nardini_proteins(
         ``p.nardini.vector()`` with no arguments hits the cached result. Pass your
         own for a non-human proteome, or None for patterning features only.
     null_method : {'analytical', 'scramble'}, optional
-        How the null mean and variance are found: ``'analytical'`` computes them
-        exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
-        default analytical, except for the ``'kappa'`` backend, which has no closed
-        form and always scrambles. See
-        :func:`sparrow.nardini.patterning.resolve_null_method`.
+        How the mean and variance over shuffles of the sequence are found, for
+        either backend. ``'analytical'`` (default) calculates them exactly and
+        needs no seed. ``'scramble'`` estimates them from ``num_scrambles`` random
+        shuffles, as the original NARDINI does. See :ref:`nardini-null-methods`.
     num_scrambles : int, optional
         Scrambles per sequence for the ``'scramble'`` null. Only allowed with that null.
         Default 10,000. The cost of that null is linear in it.
     seed : int or None, optional
         Seed for the ``'scramble'`` null; the analytical one does not use it.
-        Strongly recommended with scrambles: without it a rerun gives different numbers, and you cannot cheaply recompute one
-        sequence to match.
+        Strongly recommended with scrambles: without it a rerun gives different
+        numbers, and you cannot cheaply recompute one sequence to match.
     typeset : {'8', '9'}, optional
         Residue grouping. Default ``'8'``.
     blob_size : int, optional
@@ -381,7 +380,11 @@ def nardini_proteins(
     min_fraction : float, optional
         Abundance threshold for scoring a patterning feature. Default 0.10.
     backend : str, optional
-        Patterning statistic. Default ``'nardini'``.
+        What the patterning features measure. ``'nardini'`` (default) is the
+        published statistic: how unevenly each type, or pair of types, is spread
+        over windows of ``blob_size`` residues. GIN assignment needs it. ``'iwd'`` is
+        how close together the residues of a type are, with no window; for a pair,
+        the two types are pooled. See :ref:`nardini-backends`.
     n_processes : int or None, optional
         Worker processes. Default is ``os.cpu_count()``. ``1`` runs in this
         process with no pool, which is also what happens for small inputs.

@@ -394,16 +394,15 @@ def test_nine_type_grouping_runs():
 def test_backend_registry():
     from sparrow.nardini import PATTERNING_BACKENDS
 
-    assert set(PATTERNING_BACKENDS) == {"nardini", "kappa", "iwd"}
+    assert set(PATTERNING_BACKENDS) == {"nardini", "iwd"}
 
 
 @pytest.mark.parametrize(
     "given,expected",
     [
         ("nardini", "nardini"),
-        ("kappa", "kappa"),
         ("iwd", "iwd"),
-        ("KAPPA", "kappa"),
+        ("IWD", "iwd"),
         ("  Nardini ", "nardini"),
     ],
 )
@@ -413,26 +412,26 @@ def test_resolve_backend(given, expected):
     assert resolve_backend(given) == expected
 
 
-def test_resolve_backend_rejects_unknown():
+@pytest.mark.parametrize("name", ["not-a-backend", "kappa"])
+def test_resolve_backend_rejects_unknown(name):
+    """'kappa' was a backend once; it must fail, not fall back to another statistic."""
     from sparrow.nardini import resolve_backend
 
     with pytest.raises(SparrowException, match="Unknown patterning backend"):
-        resolve_backend("not-a-backend")
+        resolve_backend(name)
 
 
 @pytest.mark.parametrize("sequence", [SMARCC2_LIKE, RG_RICH, BLOCKY_EK, "QQQQNNNNSSSSTTTTGGGGPPPPAAAA"])
-def test_alternative_backends_are_the_sparrow_statistics(sequence):
-    """'kappa' and 'iwd' must be sparrow's own kappa_x and IWD, feature by feature.
+def test_iwd_backend_is_the_sparrow_iwd(sequence):
+    """'iwd' must be sparrow's own IWD, feature by feature.
 
-    The backends score whole blocks of arrangements with the batch routines in
-    sparrow.properties. This checks them against the sequence-level functions
-    behind Protein.kappa and the IWD methods. A diagonal feature is one
-    type against the rest (kappa_x with an empty second group, or the IWD of that
-    type); an off-diagonal one is one type against another (kappa_x of the pair,
-    or the IWD of their union). Unevaluated features must be exactly zero.
+    The backend scores whole blocks of arrangements with the batch routine in
+    sparrow.properties. This checks it against the sequence-level function behind
+    the Protein IWD methods. A diagonal feature is the IWD of one type; an
+    off-diagonal one is the IWD of the two types' union. Unevaluated features must
+    be exactly zero.
 
-    kappa goes through the same arithmetic either way and must match exactly. The
-    batch IWD sums inverse distances by FFT autocorrelation where the
+    The batch IWD sums inverse distances by FFT autocorrelation where the
     single-sequence one loops over pairs, so the two agree to rounding only.
     """
     from sparrow.properties import patterning
@@ -440,40 +439,33 @@ def test_alternative_backends_are_the_sparrow_statistics(sequence):
     groups = [sorted(residues) for residues in TYPES_8.values()]
     fractions = [sum(sequence.count(residue) for residue in group) / len(sequence) for group in groups]
 
-    kappa = patterning_values(sequence, backend="kappa")
     iwd = patterning_values(sequence, backend="iwd")
 
     pairs = [(i, j) for i in range(len(groups)) for j in range(i, len(groups))]
     for feature, (i, j) in enumerate(pairs):
         if not (fractions[i] > 0.10 and fractions[j] > 0.10):
-            assert kappa[feature] == 0.0
             assert iwd[feature] == 0.0
             continue
 
-        expected_kappa = patterning.kappa_x(sequence, groups[i], [] if i == j else groups[j], 5, flatten=True)[0]
         targets = groups[i] if i == j else sorted(set(groups[i]) | set(groups[j]))
         expected_iwd = patterning.iwd(sequence, targets)[0]
-
-        # kappa_x reports -1 for "undefined", which the backend reports as 0
-        assert kappa[feature] == max(expected_kappa, 0.0)
         assert iwd[feature] == pytest.approx(expected_iwd, rel=1e-12)
 
 
-@pytest.mark.parametrize("backend", ["nardini", "kappa", "iwd"])
+@pytest.mark.parametrize("backend", ["nardini", "iwd"])
 def test_every_backend_produces_a_full_vector(backend):
     z = patterning_zscores(SMARCC2_LIKE, seed=1, backend=backend)
     assert z.shape == (36,)
     assert np.all(np.isfinite(z))
 
 
-@pytest.mark.parametrize("backend", ["nardini", "kappa"])
-def test_window_based_backends_separate_blocky_from_mixed(backend):
-    """Both window-based statistics should call a blocky sequence segregated."""
+def test_nardini_backend_separates_blocky_from_mixed():
+    """The window-based statistic should call a blocky sequence segregated."""
     names = patterning_feature_names("8")
     idx = names.index("pos-neg")
 
-    blocky = patterning_zscores(BLOCKY_EK, seed=1, backend=backend)
-    mixed = patterning_zscores(MIXED_EK, seed=1, backend=backend)
+    blocky = patterning_zscores(BLOCKY_EK, backend="nardini")
+    mixed = patterning_zscores(MIXED_EK, backend="nardini")
 
     assert blocky[idx] > 5
     assert mixed[idx] < 0
@@ -485,7 +477,7 @@ def test_iwd_backend_ignores_blob_size():
     b = patterning_values(SMARCC2_LIKE, backend="iwd", blob_size=9)
     assert np.array_equal(a, b)
 
-    # whereas the window-based backends do depend on it
+    # whereas the window-based backend does depend on it
     c = patterning_values(SMARCC2_LIKE, backend="nardini", blob_size=5)
     d = patterning_values(SMARCC2_LIKE, backend="nardini", blob_size=9)
     assert not np.array_equal(c, d)
@@ -544,18 +536,15 @@ def test_iwd_backend_is_informative_on_a_real_sequence():
 def test_backends_disagree_numerically():
     """Sanity: these are different statistics, not rescalings of each other."""
     a = patterning_values(SMARCC2_LIKE, backend="nardini")
-    b = patterning_values(SMARCC2_LIKE, backend="kappa")
-    c = patterning_values(SMARCC2_LIKE, backend="iwd")
+    b = patterning_values(SMARCC2_LIKE, backend="iwd")
 
     assert not np.allclose(a, b)
-    assert not np.allclose(a, c)
-    assert not np.allclose(b, c)
 
 
 def test_backend_recorded_on_result():
     from sparrow.nardini import nardini_vectors as nv
 
-    for backend in ("nardini", "kappa", "iwd"):
+    for backend in ("nardini", "iwd"):
         result = nv({"a": SMARCC2_LIKE}, seed=1, backend=backend)
         assert result.backend == backend
 
@@ -1177,10 +1166,3 @@ def test_analytical_and_scramble_zscores_agree():
 
     assert np.count_nonzero(analytical) > 0
     np.testing.assert_allclose(analytical, scramble, atol=0.1)
-
-
-def test_kappa_null_is_sampled_only():
-    with pytest.raises(SparrowException, match="requires null_method='scramble'"):
-        patterning_zscores(BLOCKY_EK, backend="kappa", null_method="analytical")
-    result = nardini_vectors({"a": BLOCKY_EK}, backend="kappa", num_scrambles=10)
-    assert (result.backend, result.null_method) == ("kappa", "scramble")

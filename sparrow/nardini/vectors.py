@@ -123,7 +123,7 @@ class NardiniResult:
         self.composition_zscores = composition_zscores
         self.raw_patterning = raw_patterning
         self.raw_composition = raw_composition
-        self.null_method = resolve_null_method(backend, null_method)
+        self.null_method = resolve_null_method(null_method)
         self.backend = backend
 
     # .................................................................
@@ -524,20 +524,19 @@ def nardini_vectors(
         need no background. Build one with
         :func:`sparrow.nardini.background.build_background`.
     null_method : {'analytical', 'scramble'}, optional
-        How the null mean and variance are found: ``'analytical'`` computes them
-        exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
-        default analytical, except for the ``'kappa'`` backend, which has no closed
-        form and always scrambles. See
-        :func:`sparrow.nardini.patterning.resolve_null_method`.
+        How the mean and variance over shuffles of the sequence are found, for
+        either backend. ``'analytical'`` (default) calculates them exactly and
+        needs no seed. ``'scramble'`` estimates them from ``num_scrambles`` random
+        shuffles, as the original NARDINI does. See :ref:`nardini-null-methods`.
     num_scrambles : int, optional
         Scrambles per sequence for the ``'scramble'`` null. Only allowed with that null.
         Default 10,000. The NARDINI paper uses 100,000; 1,000 is usually adequate
         for low-complexity sequences. Cost is linear in this value.
     seed : int or None, optional
-        Seed for the scramble generator, for reproducible z-scores. Each sequence
-        is seeded deterministically from this value, so results do not depend on
-        how many sequences you analyze at once or in what order. Default None
-        (non-reproducible).
+        Seed for the ``'scramble'`` null, for reproducible z-scores; the analytical
+        one does not use it. Each sequence is seeded deterministically from this
+        value, so results do not depend on how many sequences you analyze at once or
+        in what order. Default None (non-reproducible scrambles).
     typeset : {'8', '9'} or dict, optional
         Residue grouping for the patterning features. Default ``'8'``.
     blob_size : int, optional
@@ -546,19 +545,19 @@ def nardini_vectors(
         A residue type's fraction must exceed this for its patterning features to
         be scored; others are reported as 0.0. Default 0.10.
     backend : str, optional
-        Which patterning statistic to use, one of
-        :data:`sparrow.nardini.patterning.PATTERNING_BACKENDS`:
+        What the patterning features measure:
 
-        * ``'nardini'`` (default) - the published NARDINI omega/kappa window
-          asymmetry. **Required for GIN cluster assignment**, and the only
-          backend whose numbers are comparable to published NARDINI values.
-        * ``'kappa'`` - sparrow's generalized kappa (``kappa_x``), normalized
-          against the maximally-segregated sequence and bounded 0-1.
-        * ``'iwd'`` - sparrow's inverse-weighted distance, which measures
-          clustering and ignores ``blob_size``.
+        * ``'nardini'`` (default) - the published NARDINI statistic: how unevenly
+          each type is spread over windows of ``blob_size`` residues or, for a pair,
+          how segregated the two types are from each other. **Required for GIN
+          cluster assignment**, and the only backend whose numbers are comparable to
+          published NARDINI values.
+        * ``'iwd'`` - sparrow's inverse-weighted distance: how close together the
+          residues of a type are. For a pair, the two types are pooled into one
+          group. It has no window, so it ignores ``blob_size``.
 
         Only the patterning block changes; the compositional block is identical
-        across backends.
+        across backends. See :ref:`nardini-backends`.
     n_processes : int, optional
         Compute across this many worker processes. Default 1 (in-process). The
         result is bit-identical to the serial one however the work is divided,
@@ -631,7 +630,7 @@ def nardini_vectors(
             )
 
     backend = resolve_backend(backend)
-    null_method = resolve_null_method(backend, null_method, num_scrambles)
+    null_method = resolve_null_method(null_method, num_scrambles)
 
     if isinstance(background, (str, os.PathLike)):
         background = NardiniBackground.load(background)

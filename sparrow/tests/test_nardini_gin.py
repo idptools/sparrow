@@ -443,17 +443,17 @@ def test_assignment_rejects_wrong_width():
         assign_gin_clusters(np.zeros((2, 36)), reference="analytical")
 
 
-@pytest.mark.parametrize("backend,method", [("kappa", "scramble"), ("iwd", "analytical"), ("iwd", "scramble")])
+@pytest.mark.parametrize("backend,method", [("iwd", "analytical"), ("iwd", "scramble")])
 def test_assignment_rejects_non_nardini_backend(backend, method):
     """The bundled centroids live in NARDINI omega/kappa space and nothing else.
 
-    Assigning a kappa_x or IWD vector against them would silently return
+    Assigning an IWD vector against them would silently return
     plausible-looking but meaningless cluster labels, so it must be refused.
 
     The guard compares the vector's backend against the *reference's* rather than
-    hard-coding 'nardini', so that a reference you built yourself in kappa space
-    accepts kappa vectors - see test_nardini_clustering.py. The published
-    reference is 'nardini', so this case is still refused.
+    hard-coding 'nardini', so that a reference you built yourself in IWD space
+    accepts IWD vectors - see test_nardini_clustering.py. The bundled
+    references are 'nardini', so this case is still refused.
     """
     result = nardini_vectors(
         {"a": NOTEBOOK_IDR},

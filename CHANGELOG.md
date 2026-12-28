@@ -8,13 +8,21 @@ All notable changes to SPARROW are documented here.
 
 The `nardini` and `iwd` backends can now z-score a sequence against the exact mean and variance over every arrangement of its residues, rather than a gamma distribution fitted to random scrambles. The raw values are unchanged. The exact method needs no scrambles and no seed, takes a few milliseconds per IDR, and is the new default, so **default patterning z-scores change slightly**: against 10,000 scrambles, by 0.016 (RMS) over 240 human IDRs, one of which changed GIN cluster.
 
-* `null_method` selects between them, in `nardini_vectors`, `nardini_proteins` and every `Protein.nardini` method that uses the patterning half: `"analytical"` (the default) or `"scramble"`. The `kappa` backend has no closed form and always scrambles.
-* **To reproduce earlier numbers, add `null_method="scramble"`.** Scrambles have to be asked for by name, so `num_scrambles` without it is now an error (except with the `kappa` backend) rather than a silent change of method. A call that passes only a `seed` still runs, but now returns the exact z-scores, which do not use it.
+* `null_method` selects between them, in `nardini_vectors`, `nardini_proteins` and every `Protein.nardini` method that uses the patterning half: `"analytical"` (the default) or `"scramble"`.
+* **To reproduce earlier numbers, add `null_method="scramble"`.** Scrambles have to be asked for by name, so `num_scrambles` without it is now an error rather than a silent change of method. A call that passes only a `seed` still runs, but now returns the exact z-scores, which do not use it.
 * There is a set of GIN centroids for each method, named after it: `analytical`, which is new, and `scramble`. GIN assignment uses the one that matches the vectors unless told otherwise. `compare_gin_references` chooses in the same way. Assigning vectors to the other method's centroids raises an error that names the right one.
+* The NARDINI guide, the `Protein.nardini` page, the README and the docstrings now explain `backend` and `null_method` together: what each one chooses, which combinations work with GIN, and that a pair feature such as `pos-neg` means something different with `'iwd'`, which pools the two types.
 * A plain array of z-scores does not record how it was computed, so `assign_gin_clusters` warns if it is given one without a `reference`, and assumes the analytical null.
 * `sparrow.properties.iwd_zscore()` gives the exact IWD z-score for any set of target residues.
 * The two NARDINI example notebooks, `nardini_from_protein_objects` and `nardini_module`, were re-run with the exact null, and their text describes it. No GIN call in them changed.
 * The descriptions `build_gin_reference` generates now break ties in feature order. Many features can tie at the ±3 clip in very extreme clusters, and which of them were named was arbitrary, so it could differ between machines. The clusters themselves are unaffected.
+
+### Removed — the `'kappa'` backend of `sparrow.nardini`
+
+`backend` now takes `'nardini'` (the default) or `'iwd'`; `backend="kappa"` raises an error. kappa is delta, which `'nardini'` z-scores, divided by `delta_max`, and that divisor is the same for every arrangement of a sequence, so it cancels out of the z-score. What was left was a difference in how the ends of the sequence are treated: `kappa_x` pads them, and `'nardini'` uses only the complete windows. Over 200 human IDRs of 40–300 residues, the two sets of z-scores correlated at 0.98–0.99 and typically differed by 0.1, and the `'kappa'` backend had no exact null and could not be used with the bundled GIN centroids.
+
+* `Protein.kappa`, `Protein.compute_kappa_x` and `sparrow.properties.patterning.kappa_x` are unchanged. `compute_kappa_x(group1, group2, window_size=5)` gives the raw values the backend did.
+* The z-scores of the old `sequence_analysis.grammar` module's `'kappa_cython'` backend can no longer be reproduced exactly; `'nardini'` is the closest replacement. The migration notes in the NARDINI guide say so.
 
 ### Added — `Protein.predictor.pLDDT2()`, sparrow's own pLDDT network
 
@@ -238,7 +246,7 @@ A null model makes sequences that match a natural sequence in what you choose to
 
 ### Removed — `sparrow.sequence_analysis.grammar`
 
-Deprecated earlier in this cycle in favour of `sparrow.nardini`, and now gone: `sparrow/sequence_analysis/grammar.py`, `Protein.extract_feature_vector()`, `sparrow.build_grammar_background_from_fasta()` and the grammar module's own bundled human background (`human_idrs_new_grammar_composition_background_f32.npz`). The `'kappa'` and `'iwd'` backends of `sparrow.nardini` give the old patterning values (kappa bit-identically, IWD to ~1e-15), and the migration table in the NARDINI guide maps every old entry point onto its replacement. The legacy backend names `'kappa_cython'` and `'iwd_combined'` existed only for that migration and are no longer accepted.
+Deprecated earlier in this cycle in favour of `sparrow.nardini`, and now gone: `sparrow/sequence_analysis/grammar.py`, `Protein.extract_feature_vector()`, `sparrow.build_grammar_background_from_fasta()` and the grammar module's own bundled human background (`human_idrs_new_grammar_composition_background_f32.npz`). The `'iwd'` backend of `sparrow.nardini` gives the old IWD patterning values to ~1e-15 (the `'kappa'` one has since been removed, as described above), and the migration table in the NARDINI guide maps every old entry point onto its replacement. The legacy backend names `'kappa_cython'` and `'iwd_combined'` existed only for that migration and are no longer accepted.
 
 ### Changed — `sparrow.nardini` does each thing once
 
@@ -263,7 +271,7 @@ Deprecated earlier in this cycle in favour of `sparrow.nardini`, and now gone: `
 
 * **sparrow now requires Python 3.10 and pins `afrc>=0.4.2`.** These are one decision. afrc 0.4.2 corrected the SAW P(r) grid; earlier releases sized it from chain length alone, truncating the tail of the distribution and biasing the mean end-to-end distance low by an amount that grows with the prefactor — on a 40-mer, prefactor 8.0 moves 67.589 → 68.166 Å. afrc 0.4.2 requires Python 3.10, and the newest 3.9-compatible release still carries the old grid, so supporting 3.9 would have meant shipping knowingly biased SAW numbers. **Any SAW value recorded against afrc < 0.4.2 carries that bias.** The CI matrix drops its 3.9 leg.
 * **The distribution is renamed `sparrow` -> `idptools-sparrow`.** Plain `sparrow` on PyPI belongs to an unrelated project, so the old metadata could never have been published. **The import name is unchanged** — `pip install idptools-sparrow`, then `import sparrow`, matching `idptools-parrot`. Nothing in sparrow resolves itself by distribution name and the version still comes from `sparrow/_version.py`, so this affects packaging only.
-* **PARROT now comes from PyPI** as `idptools-parrot>=1.7.5`, rather than a bare git URL that resolved to a different commit on every install. The pieces sparrow uses are unchanged between the two.
+* **PARROT now comes from PyPI** as `idptools-parrot>=1.7.7`, rather than a bare git URL that resolved to a different commit on every install. The pieces sparrow uses are unchanged between the two. 1.7.5 was marked as not for Python 3.12 and newer, so `pip` refused to install it there; 1.7.7 has no such limit.
 * **`build_background()` accepts either `protfasta` return shape.** It assumed the name-to-sequence mapping and failed with an opaque `AttributeError` if a caller forwarded `return_list=True`; it now iterates either, matching `sparrow.read_fasta`.
 
 ### Fixed — crashes in public API
@@ -373,7 +381,7 @@ Supporting public API: `patterning_zscores()`, `patterning_values()`, `compositi
 **Selectable patterning statistics.** The 36 patterning features can be computed three ways via `backend`:
 
 * `'nardini'` (default) — the published NARDINI omega/kappa window asymmetry. Required for GIN cluster assignment.
-* `'kappa'` — sparrow's generalized kappa (`kappa_x`), normalized against the maximally-segregated sequence and bounded 0–1.
+* `'kappa'` — sparrow's generalized kappa (`kappa_x`), normalized against the maximally-segregated sequence and bounded 0–1. (Since removed, as described above.)
 * `'iwd'` — sparrow's inverse-weighted distance, a clustering metric that ignores `blob_size`.
 
 The latter two are ports of the `kappa_cython` and `iwd_combined` backends from `sparrow.sequence_analysis.grammar` and reproduce its values **exactly** (verified bit-for-bit across a range of sequences); the legacy names are accepted as aliases. Only the patterning block is affected — the compositional block is identical across backends. The choice is recorded as `result.backend`, and `assign_gin_clusters()` refuses anything but `'nardini'`, since the published centroids are defined in that statistic's space and another backend would yield plausible-looking but meaningless cluster labels.

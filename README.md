@@ -235,22 +235,29 @@ than composition alone predicts, negative means more evenly interspersed**. Only
 the compositional half uses the background — omit it to get just the 36 patterning
 features.
 
-The z-scores can be computed two ways, selected with `null_method`. The default, `'analytical'`, computes the null mean and variance exactly, so it needs no scrambles and no seed. `'scramble'` estimates them from random scrambles, as the original NARDINI does, and wants a `seed` to be reproducible. `num_scrambles` is only allowed with `null_method="scramble"`. Each has its own GIN centroids, and GIN assignment picks the matching set.
+Two independent options control how patterning is scored. The defaults are what you want for NARDINI and GIN.
+
+`backend` chooses **what is measured**:
+
+| `backend` | One type (`pos-pos`) | A pair (`pos-neg`) | Notes |
+|---|---|---|---|
+| `'nardini'` (default) | does it sit in blocks? | are the two segregated from each other? | the published statistic; **required for GIN** |
+| `'iwd'` | are its residues close together? | are the two, pooled, close together? | inverse-weighted distance; no window, so it ignores `blob_size` |
+
+`null_method` chooses **how the mean and standard deviation over shuffles are found**:
+
+| `null_method` | How | Notes |
+|---|---|---|
+| `'analytical'` (default) | calculated exactly | no seed; the same answer every time |
+| `'scramble'` | estimated from `num_scrambles` random shuffles, as the original NARDINI does | pass a `seed` to make it reproducible |
 
 ```python
-nardini_vectors("my_idrs.fasta", background=background)                                    # exact
-nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)   # scrambles
+nardini_vectors("my_idrs.fasta", background=background)                                    # the defaults
+nardini_vectors("my_idrs.fasta", background=background, null_method="scramble", seed=42)   # from shuffles
+nardini_vectors("my_idrs.fasta", background=background, backend="iwd")                     # clustering instead
 ```
 
-Three patterning statistics are selectable via `backend`:
-
-| `backend` | statistic | notes |
-|---|---|---|
-| `'nardini'` (default) | published NARDINI omega/kappa window asymmetry | **required for GIN** |
-| `'kappa'` | a closely related asymmetry, normalized by `delta_max` | bounded 0–1 |
-| `'iwd'` | sparrow's inverse-weighted distance | ignores `blob_size` |
-
-`'nardini'` z-scores the raw asymmetry (**delta**); `'kappa'` z-scores delta divided by `delta_max`. Since `delta_max` depends only on composition and every scramble preserves it, that divisor cancels out of the z-score, and the two track each other closely (per-feature correlation 0.88–1.00, median 0.99). They are not identical, because `kappa_x` pads the ends — adding partial windows at both termini — and caps at 1. **`'kappa'` is provided for its bounded raw value**, not because it says something different about patterning. All three are vectorized over scrambles and all are fast enough to choose between on scientific grounds — at L=1000 and 10,000 scrambles, 0.81 s / 1.50 s / 1.45 s for `nardini` / `kappa` / `iwd`. Values are **not** comparable across backends, though; `result.backend` records which one produced them.
+`num_scrambles` is only allowed with `null_method="scramble"`. Each null method has its own GIN centroids, and GIN assignment picks the matching set. Values are **not** comparable across backends; `result.backend` and `result.null_method` record what produced them. There is no separate backend for kappa, because its z-score would be the same as `'nardini'`'s apart from how the ends of the sequence are treated; for kappa itself, use `Protein.kappa` or `Protein.compute_kappa_x`. The [NARDINI guide](docs/power_user/nardini.rst) explains both options in full.
 
 GIN cluster assignment maps sequences onto the human GIN grammars
 (`'D/E-tracts'`, `'S patches'`, ...). The centroids are the published ones refit to

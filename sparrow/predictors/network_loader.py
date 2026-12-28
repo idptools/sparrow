@@ -23,7 +23,7 @@ hyperparameters, its task and its sequence encoding, so it is loaded by PARROT
 network sparrow ships but ``plddt2`` was saved by PARROT 1 and takes the first path,
 unchanged; ``plddt2`` takes the second.
 
-sparrow itself requires only PARROT 1.7.5 or newer; PARROT 2 is needed only to
+sparrow itself requires only PARROT 1.7.7 or newer; PARROT 2 is needed only to
 load a network saved by it, and until it is released it is installed with
 :data:`PARROT2_INSTALL_COMMAND`.
 """

@@ -226,7 +226,7 @@ def _archive_score_space(archive):
         return backend.removesuffix("_scramble"), "scramble"
 
     null_method = str(archive["null_method"]) if "null_method" in archive.files else None
-    return backend, resolve_null_method(backend, null_method)
+    return backend, resolve_null_method(null_method)
 
 
 class GINReference:
@@ -280,7 +280,7 @@ class GINReference:
         self.num_idrs = dict(num_idrs or {})
         self.metadata = dict(metadata or {})
         self.backend = str(backend)
-        self.null_method = resolve_null_method(self.backend, null_method)
+        self.null_method = resolve_null_method(null_method)
 
         if self.centroids.shape != (self.clusters.size, len(self.feature_names)):
             raise SparrowException(
@@ -910,8 +910,8 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         # Assigning a vector from a different backend would compare quantities on
         # entirely different scales and return meaningless-but-plausible labels,
         # so the two must agree. The bundled references are 'nardini', which is
-        # why assigning a 'kappa' vector against them is refused - but a reference
-        # you built yourself from 'kappa' vectors accepts them happily.
+        # why assigning an 'iwd' vector against them is refused - but a reference
+        # you built yourself from 'iwd' vectors accepts them happily.
         backend = getattr(result, "backend", DEFAULT_BACKEND)
         # Results saved before analytical scoring always used the sampled null.
         null_method = getattr(result, "null_method", "scramble")

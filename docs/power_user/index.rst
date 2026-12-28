@@ -28,9 +28,9 @@ same answers as the ``Protein`` it sits under, to the last bit.
        or a GPU, to pin a network version, or to use the network itself as a
        PyTorch module.
    * - :doc:`nardini`
-     - NARDINI+ over a proteome: building compositional backgrounds, choosing a
-       patterning backend, assigning GIN grammars and judging the
-       assignments, and clustering your own grammars.
+     - NARDINI+ over a proteome: building compositional backgrounds, choosing how
+       patterning is scored (``backend`` and ``null_method``), assigning GIN grammars
+       and judging the assignments, and clustering your own grammars.
    * - :doc:`../gin_centroids/index`
      - To know why sparrow's GIN centroids are not the published ones, and how the
        two compare.

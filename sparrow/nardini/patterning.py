@@ -11,10 +11,10 @@ that type are more segregated (blockier) than composition alone would predict,
 and a large negative z-score means they are more evenly interspersed.
 
 What is z-scored is **delta**: the mean squared deviation of the per-window
-asymmetry from the whole-sequence asymmetry, unnormalized. The ``'kappa'`` backend
-z-scores delta divided by ``delta_max`` instead, which is the same quantity once
-z-scored - the divisor depends only on composition, and every scramble shares the
-sequence's composition, so a constant cancels. See :ref:`nardini-delta-vs-kappa`.
+asymmetry from the whole-sequence asymmetry, unnormalized. Dividing it by
+``delta_max`` first, to get Das & Pappu's kappa, would not change the z-score: the
+divisor depends only on composition, and every scramble shares the sequence's
+composition, so it cancels. See :ref:`nardini-delta-vs-kappa`.
 
 The two underlying statistics, both evaluated over sliding windows ("blobs") of
 ``blob_size`` residues:
@@ -57,13 +57,13 @@ a z-score of 0.0.
 The null mean and variance each value is z-scored against come from one of two
 null methods, chosen with ``null_method``:
 
-* ``'analytical'`` (the default for ``'nardini'`` and ``'iwd'``) computes them in
-  closed form, over every arrangement of the sequence's composition at once
+* ``'analytical'`` (the default) computes them in closed form, over every
+  arrangement of the sequence's composition at once
   (``sparrow.properties._permutation``). It needs no scrambles and no seed.
-* ``'scramble'`` (the only method for ``'kappa'``) draws ``num_scrambles`` random
-  shuffles and fits a three-parameter gamma distribution (shape, location, scale)
-  to them by maximum likelihood, exactly as the reference implementation does. The
-  z-score uses the *fitted* mean and variance rather than the sample moments.
+* ``'scramble'`` draws ``num_scrambles`` random shuffles and fits a three-parameter
+  gamma distribution (shape, location, scale) to them by maximum likelihood, exactly
+  as the reference implementation does. The z-score uses the *fitted* mean and
+  variance rather than the sample moments.
 
 The raw values are the same either way, and the z-scores agree to about the Monte
 Carlo noise of the scrambles.
@@ -81,8 +81,8 @@ scrambles per sequence.
 Omega and the pair features are both Das & Pappu's delta, computed from the
 window counts by :func:`sparrow.properties.patterning.window_delta` - the same
 function behind ``kappa_x``, ``delta`` and ``patterning_percentile``. The
-``'kappa'`` and ``'iwd'`` backends also score a whole block of scrambles per
-call, so all three backends cost about the same when scrambling.
+``'iwd'`` backend also scores a whole block of scrambles per call, so the two
+backends cost about the same when scrambling.
 
 Whatever the backend, the observed sequence is scored as a block of one by the
 same function that scores its scrambles, so the value and its null distribution
@@ -99,7 +99,7 @@ from sparrow.nardini.groups import (
 )
 from sparrow.properties import encoding
 from sparrow.properties._permutation import iwd_moments, window_moments
-from sparrow.properties.patterning import asymmetry, iwd_from_masks, kappa_from_ternary, window_delta
+from sparrow.properties.patterning import asymmetry, iwd_from_masks, window_delta
 from sparrow.properties.windows import label_window_counts
 from sparrow.sparrow_exceptions import SparrowException
 
@@ -121,34 +121,38 @@ __all__ = [
 #: The patterning statistic used unless another is requested.
 DEFAULT_BACKEND = "nardini"
 
-#: Available patterning backends, mapped to a one-line summary.
+#: Available patterning backends - what the features measure - mapped to a one-line
+#: summary. :ref:`nardini-backends` compares them.
 #:
-#: * ``'nardini'`` - the published NARDINI omega/kappa window asymmetry. This is
-#:   the only backend whose z-scores live in the space the bundled GIN centroids
-#:   were defined in, so it is required for GIN cluster assignment.
-#: * ``'kappa'`` - sparrow's own generalized kappa (``kappa_x``): a closely
-#:   related asymmetry, divided by the delta of the most segregated arrangement
-#:   of the same composition, and bounded 0-1. That divisor depends only on
-#:   composition - which scrambling preserves - so it cancels out of the
-#:   z-score; what remains different is that ``kappa_x`` pads the sequence ends
-#:   (so its windows differ) and caps values at 1. Its z-scores therefore track
-#:   ``'nardini'`` closely without matching it. See the NARDINI guide.
-#: * ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
-#:   ignores ``blob_size`` entirely.
+#: * ``'nardini'`` - the published NARDINI omega/kappa window asymmetry: how unevenly
+#:   a type is spread over windows of ``blob_size`` residues or, for a pair, how
+#:   segregated the two types are from each other. This is the only backend whose
+#:   z-scores live in the space the bundled GIN centroids were defined in, so it is
+#:   required for GIN cluster assignment.
+#: * ``'iwd'`` - sparrow's inverse-weighted distance: how close together the residues
+#:   of a type are. For a pair, the two types are pooled into one group, so it does not
+#:   say whether they are segregated from each other. It has no window, and ignores
+#:   ``blob_size``.
 PATTERNING_BACKENDS = {
     "nardini": "published NARDINI omega/kappa window asymmetry (required for GIN)",
-    "kappa": "sparrow generalized kappa (kappa_x), normalized and bounded 0-1",
     "iwd": "sparrow inverse-weighted distance (window-size independent)",
 }
 
-#: Ways of finding the null mean and variance, mapped to a one-line summary.
+#: Ways of finding the null mean and variance, mapped to a one-line summary. Either
+#: works with either backend, and the null is the same: every order of the sequence's
+#: own residues, equally likely. :ref:`nardini-null-methods` compares them.
+#:
+#: * ``'analytical'`` - calculated exactly. It takes no ``num_scrambles``, and a
+#:   ``seed`` does nothing.
+#: * ``'scramble'`` - estimated from ``num_scrambles`` random shuffles, as the original
+#:   NARDINI does. Pass a ``seed`` to get the same answer twice.
 NULL_METHODS = {
-    "analytical": "exact moments over every arrangement of the composition (not available for 'kappa')",
+    "analytical": "exact moments over every arrangement of the composition",
     "scramble": "moments of a gamma distribution fitted to random scrambles",
 }
 
 
-def resolve_null_method(backend, null_method=None, num_scrambles=None):
+def resolve_null_method(null_method=None, num_scrambles=None):
     """Work out which null method a set of options asks for, and check they agree.
 
     Scrambles have to be asked for by name. ``num_scrambles`` without
@@ -157,11 +161,8 @@ def resolve_null_method(backend, null_method=None, num_scrambles=None):
 
     Parameters
     ----------
-    backend : str
-        Canonical backend name, from :func:`resolve_backend`.
     null_method : {'analytical', 'scramble'}, optional
-        The method asked for. Default None, which is ``'analytical'``, except for the
-        ``'kappa'`` backend, which can only scramble.
+        The method asked for. Default None, which is ``'analytical'``.
     num_scrambles : int, optional
         The number of scrambles asked for, or None if it was left to the default.
 
@@ -174,25 +175,20 @@ def resolve_null_method(backend, null_method=None, num_scrambles=None):
     ------
     sparrow.sparrow_exceptions.SparrowException
         If ``null_method`` is not recognized, if ``num_scrambles`` is given for the
-        analytical null (asked for or by default), if ``'analytical'`` is asked for
-        with the ``'kappa'`` backend, or if ``num_scrambles`` is less than 1.
+        analytical null (asked for or by default), or if it is less than 1.
 
     Examples
     --------
-    >>> resolve_null_method("nardini")
+    >>> resolve_null_method()
     'analytical'
-    >>> resolve_null_method("nardini", "scramble", num_scrambles=10000)
-    'scramble'
-    >>> resolve_null_method("kappa")
+    >>> resolve_null_method("scramble", num_scrambles=10000)
     'scramble'
     """
     if null_method is None:
-        null_method = "scramble" if backend == "kappa" else "analytical"
+        null_method = "analytical"
 
     if null_method not in NULL_METHODS:
         raise SparrowException(f"Unknown null_method '{null_method}'. Must be one of {sorted(NULL_METHODS)}.")
-    if null_method == "analytical" and backend == "kappa":
-        raise SparrowException("backend='kappa' has no analytical null; it requires null_method='scramble'")
     if null_method == "analytical" and num_scrambles is not None:
         raise SparrowException(
             "num_scrambles requires null_method='scramble'. Pass both to use scrambles, or leave "
@@ -206,8 +202,8 @@ def resolve_null_method(backend, null_method=None, num_scrambles=None):
 def resolve_backend(backend):
     """Normalize a patterning backend name.
 
-    Case and surrounding whitespace are ignored, so ``' Kappa '`` resolves to
-    ``'kappa'``.
+    Case and surrounding whitespace are ignored, so ``' IWD '`` resolves to
+    ``'iwd'``.
 
     Parameters
     ----------
@@ -448,7 +444,7 @@ def _encode_arrangement(sequence, labels, backend):
 
     The ``'nardini'`` statistic depends only on which *type* sits at each
     position, so permuting the type labels is equivalent to permuting the
-    residues. The ``'kappa'`` and ``'iwd'`` routines take residue codes
+    residues. The ``'iwd'`` routine takes residue codes
     (:func:`sparrow.properties.encoding.residue_codes`).
 
     Parameters
@@ -511,13 +507,12 @@ def _nardini_values(labels_2d, num_types, fractions, pairs, evaluated, blob_size
     return _asymmetries_from_counts(counts, type_counts, pairs, blob_size, mask=evaluated, slot_of=slot_of)
 
 
-def _alternative_values(codes, groups, pairs, evaluated, backend, blob_size):
-    """``'kappa'`` or ``'iwd'`` values for a block of residue-code arrays.
+def _iwd_values(codes, groups, pairs, evaluated):
+    """``'iwd'`` values for a block of residue-code arrays.
 
-    kappa comes from :func:`sparrow.properties.patterning.kappa_from_ternary` -
-    the same code behind ``Protein.kappa`` and ``kappa_x`` - and IWD from the
-    batch IWD behind the ``Protein`` IWD methods. Both score a whole block per
-    call.
+    These come from :func:`sparrow.properties.patterning.iwd_from_masks`, the batch
+    IWD behind the ``Protein`` IWD methods, which scores a whole block per call. For
+    a pair of types, the two are merged into one group.
 
     Parameters
     ----------
@@ -529,10 +524,6 @@ def _alternative_values(codes, groups, pairs, evaluated, backend, blob_size):
         ``(i, j)`` type-index pairs in canonical feature order.
     evaluated : numpy.ndarray
         Boolean mask of features to compute.
-    backend : {'kappa', 'iwd'}
-        Which statistic to compute.
-    blob_size : int
-        Window size (ignored by ``'iwd'``).
 
     Returns
     -------
@@ -547,16 +538,8 @@ def _alternative_values(codes, groups, pairs, evaluated, backend, blob_size):
         if not evaluated[feature]:
             continue
 
-        if backend == "kappa":
-            # an empty group2 makes kappa_x a binary (group i vs rest) statistic
-            group2 = [] if i == j else group_lists[j]
-            ternary = encoding.ternarize_winged_batch(codes, group_lists[i], group2, blob_size)
-            kappa = kappa_from_ternary(ternary, blob_size, flatten=True, group2_present=len(group2) > 0)
-            # kappa_x reports -1 when undefined; that means "not scored"
-            values[:, feature] = np.where(kappa < 0, 0.0, kappa)
-        else:
-            targets = group_lists[i] if i == j else sorted(set(group_lists[i]) | set(group_lists[j]))
-            values[:, feature] = iwd_from_masks(encoding.residue_membership(targets)[codes])
+        targets = group_lists[i] if i == j else sorted(set(group_lists[i]) | set(group_lists[j]))
+        values[:, feature] = iwd_from_masks(encoding.residue_membership(targets)[codes])
 
     return values
 
@@ -592,7 +575,7 @@ def _score_arrangements(arrangements, groups, fractions, pairs, evaluated, backe
     """
     if backend == "nardini":
         return _nardini_values(arrangements, len(groups), fractions, pairs, evaluated, blob_size)
-    return _alternative_values(arrangements, groups, pairs, evaluated, backend, blob_size)
+    return _iwd_values(arrangements, groups, pairs, evaluated)
 
 
 def patterning_values(
@@ -616,8 +599,11 @@ def patterning_values(
         A type's whole-sequence fraction must exceed this for its features to be
         evaluated; others are returned as 0.0. Default 0.10.
     backend : str, optional
-        Which patterning statistic to use - see :data:`PATTERNING_BACKENDS`.
-        Default ``'nardini'``.
+        What the patterning features measure. ``'nardini'`` (default) is the
+        published statistic: how unevenly each type, or pair of types, is spread
+        over windows of ``blob_size`` residues. GIN assignment needs it. ``'iwd'`` is
+        how close together the residues of a type are, with no window; for a pair,
+        the two types are pooled. See :ref:`nardini-backends`.
 
     Returns
     -------
@@ -816,11 +802,10 @@ def patterning_zscores(
     sequence : str
         Amino acid sequence.
     null_method : {'analytical', 'scramble'}, optional
-        How the null mean and variance are found: ``'analytical'`` computes them
-        exactly, ``'scramble'`` fits them to ``num_scrambles`` random shuffles. By
-        default analytical, except for the ``'kappa'`` backend, which has no closed
-        form and always scrambles. See
-        :func:`sparrow.nardini.patterning.resolve_null_method`.
+        How the mean and variance over shuffles of the sequence are found, for
+        either backend. ``'analytical'`` (default) calculates them exactly and
+        needs no seed. ``'scramble'`` estimates them from ``num_scrambles`` random
+        shuffles, as the original NARDINI does. See :ref:`nardini-null-methods`.
     num_scrambles : int, optional
         Number of scrambles for the ``'scramble'`` null. Only allowed with that null.
         Default 10,000. The published protocol uses 100,000; 1,000 is usually
@@ -836,9 +821,11 @@ def patterning_zscores(
         Seed for the scramble generator. Pass an integer for reproducible
         results. The analytical null does not use it. Default None.
     backend : str, optional
-        Which patterning statistic to use - see :data:`PATTERNING_BACKENDS`.
-        Default ``'nardini'``, which is the only one compatible with GIN cluster
-        assignment.
+        What the patterning features measure. ``'nardini'`` (default) is the
+        published statistic: how unevenly each type, or pair of types, is spread
+        over windows of ``blob_size`` residues. GIN assignment needs it. ``'iwd'`` is
+        how close together the residues of a type are, with no window; for a pair,
+        the two types are pooled. See :ref:`nardini-backends`.
     return_details : bool, optional
         If True, also return the intermediate quantities (see Returns).
         Default False.
@@ -876,7 +863,7 @@ def patterning_zscores(
     36
     """
     backend = resolve_backend(backend)
-    null_method = resolve_null_method(backend, null_method, num_scrambles)
+    null_method = resolve_null_method(null_method, num_scrambles)
 
     groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
     n_features = len(pairs)

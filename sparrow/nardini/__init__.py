@@ -97,29 +97,35 @@ parallelizes over many sequences; ``protein_interface`` is what
 everything returns; ``groups`` defines the residue typesets. ``architecture.md``
 in this directory describes how they fit together in more detail.
 
-Choosing a patterning statistic
--------------------------------
+Choosing how patterning is scored
+---------------------------------
 
-The 36 patterning features can be computed three ways, selected with ``backend``:
+Two independent options control the 36 patterning features. ``backend`` chooses what
+is measured:
 
-* ``'nardini'`` (default) - the published NARDINI omega/kappa window asymmetry.
-  Required for GIN cluster assignment.
-* ``'kappa'`` - sparrow's generalized kappa (``kappa_x``), normalized against the
-  maximally-segregated sequence and bounded 0-1.
-* ``'iwd'`` - sparrow's inverse-weighted distance, a clustering metric that
-  ignores ``blob_size``.
+* ``'nardini'`` (default) - the published NARDINI statistic: how unevenly each type is
+  spread over windows of ``blob_size`` residues or, for a pair, how segregated the two
+  types are from each other. Required for GIN cluster assignment.
+* ``'iwd'`` - sparrow's inverse-weighted distance: how close together the residues of a
+  type are, with no window. For a pair, the two types are pooled into one group.
 
-``'nardini'`` and ``'iwd'`` z-scores use the exact null mean and variance by default.
-Pass ``null_method="scramble"`` to fit them to random scrambles instead, as the
-original NARDINI does and as ``'kappa'`` always does.
+``null_method`` chooses how the mean and variance over shuffles of the sequence, which
+the z-score is measured against, are found:
+
+* ``'analytical'`` (default) - calculated exactly, with no seed.
+* ``'scramble'`` - estimated from ``num_scrambles`` random shuffles, as the original
+  NARDINI does. Pass a ``seed`` to make it reproducible.
 
 .. code-block:: python
 
-    nardini_vectors(seqs, background=background, backend="kappa")
+    nardini_vectors(seqs, background=background)                                   # defaults
+    nardini_vectors(seqs, background=background, null_method="scramble", seed=42)  # shuffles
+    nardini_vectors(seqs, background=background, backend="iwd")                    # clustering
 
-Only the patterning block changes; the compositional block is identical across
-backends. The choice is recorded as ``result.backend``, because values from
-different backends are not comparable and must not be mixed.
+The compositional block is the same whichever you choose. Both choices are recorded, as
+``result.backend`` and ``result.null_method``. Values from different backends are not
+comparable and must not be mixed, and each null method has its own GIN centroids. See
+:ref:`nardini-patterning-options`.
 
 References
 ----------

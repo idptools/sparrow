@@ -189,56 +189,48 @@ def test_mismatched_feature_names_rejected(planted):
 
 
 def test_reference_records_its_backend(diverse):
-    kappa = nardini_vectors(
+    iwd = nardini_vectors(
         {name: sequence for name, sequence in zip(diverse.names, diverse.sequences)},
         background=load_reference_background("human"),
-        seed=1,
-        backend="kappa",
-        num_scrambles=200,
+        backend="iwd",
     )
-    reference = build_gin_reference(kappa, k=3, seed=0)
-    assert reference.backend == "kappa"
+    reference = build_gin_reference(iwd, k=3, seed=0)
+    assert reference.backend == "iwd"
 
 
 def test_own_backend_assigns_happily(diverse):
-    """A kappa reference must accept kappa vectors - this is the point."""
-    kappa = nardini_vectors(
+    """An IWD reference must accept IWD vectors - this is the point."""
+    iwd = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        seed=1,
-        backend="kappa",
-        num_scrambles=200,
+        backend="iwd",
     )
-    reference = build_gin_reference(kappa, k=3, seed=0)
+    reference = build_gin_reference(iwd, k=3, seed=0)
 
-    assignment = assign_gin_clusters(kappa, reference=reference)
-    assert len(assignment.clusters) == len(kappa)
+    assignment = assign_gin_clusters(iwd, reference=reference)
+    assert len(assignment.clusters) == len(iwd)
 
 
-def test_kappa_vectors_against_published_centroids_refused(diverse):
-    kappa = nardini_vectors(
+def test_iwd_vectors_against_bundled_centroids_refused(diverse):
+    iwd = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        seed=1,
-        backend="kappa",
-        num_scrambles=200,
+        backend="iwd",
     )
     with pytest.raises(SparrowException, match="different scales"):
-        assign_gin_clusters(kappa)
+        assign_gin_clusters(iwd)
 
 
-def test_nardini_vectors_against_a_kappa_reference_refused(diverse):
-    kappa = nardini_vectors(
+def test_nardini_vectors_against_an_iwd_reference_refused(diverse):
+    iwd = nardini_vectors(
         dict(zip(diverse.names, diverse.sequences)),
         background=load_reference_background("human"),
-        seed=1,
-        backend="kappa",
-        num_scrambles=200,
+        backend="iwd",
     )
-    kappa_reference = build_gin_reference(kappa, k=3, seed=0)
+    iwd_reference = build_gin_reference(iwd, k=3, seed=0)
 
     with pytest.raises(SparrowException, match="different scales"):
-        assign_gin_clusters(diverse, reference=kappa_reference)
+        assign_gin_clusters(diverse, reference=iwd_reference)
 
 
 def test_published_reference_still_works(diverse):
@@ -372,7 +364,7 @@ def test_comparison_rejects_different_backends(planted):
     result, _ = planted
     reference = build_gin_reference(result, k=3, seed=0)
     other = build_gin_reference(result, k=3, seed=0)
-    other.backend = "kappa"
+    other.backend = "iwd"
 
     with pytest.raises(SparrowException, match="different scales"):
         compare_gin_references(reference, other)
@@ -401,14 +393,14 @@ def test_reference_save_load_roundtrip(tmp_path, planted):
 
 @pytest.mark.parametrize(
     "stored,expected",
-    [(None, "nardini_scramble"), ("nardini", "nardini_scramble"), ("iwd", "iwd_scramble"), ("kappa", "kappa")],
+    [(None, "nardini"), ("nardini", "nardini"), ("iwd", "iwd")],
 )
 def test_v1_reference_preserves_historical_null(tmp_path, stored, expected):
     path = tmp_path / "v1.npz"
     backend = {} if stored is None else {"backend": stored}
     np.savez(path, format_version=1, feature_names=["x"], clusters=[0], centroids=[[0.0]], **backend)
     reference = GINReference.load(path)
-    assert reference.backend == expected.removesuffix("_scramble")
+    assert reference.backend == expected
     assert reference.null_method == "scramble"
 
 

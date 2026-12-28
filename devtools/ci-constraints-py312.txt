@@ -22,7 +22,7 @@ pandas==3.0.5
 torch==2.13.0
 protfasta==0.1.23
 metapredict==3.0.2
-idptools-parrot==1.7.5
+idptools-parrot==1.7.7
 afrc==0.4.2
 pyfamsa==0.7.0
 tqdm==4.70.0

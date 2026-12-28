@@ -26,13 +26,14 @@ dependencies = [
     "scipy",
     "pandas",
     "protfasta",
-    "metapredict>2",
+    "metapredict>3",
     "ipython",
     # PyPI rather than a bare git URL: an unpinned git dependency resolves to a
     # different commit on every install, and predictors/network_loader.py infers
     # input size, layer count and hidden size from the state-dict key names PARROT
-    # emits - so an upstream rename would silently break every predictor.
-    "idptools-parrot>=1.7.5",
+    # emits - so an upstream rename would silently break every predictor. 1.7.5
+    # is marked as not for Python 3.12 and newer, so pip refuses it there; 1.7.7 isn't.
+    "idptools-parrot>=1.7.7",
     # 0.4.2 widened the SAW P(r) grid to max(3*(7*nres**0.5), 4*Ree). Earlier
     # versions sized it from chain length alone, truncating the tail and biasing
     # the mean end-to-end distance low, worse as the prefactor grows. 0.4.2
