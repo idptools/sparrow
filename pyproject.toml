@@ -25,7 +25,7 @@ dependencies = [
     "protfasta",
     "metapredict>2",
     "ipython",
-    "idptools-parrot @ git+https://git@github.com/idptools/parrot.git",
+    "idptools-parrot>=1.7.7",
     "afrc",
     "tqdm",
     "pyfamsa",
