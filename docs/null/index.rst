@@ -155,7 +155,7 @@ and the yeast proteome as the background:
    ]
    for model in models:
        null_kappas = kappa(model.generate(sequence, count=1000, seed=1))
-       percentile = np.mean(null_kappas <= observed)
+       percentile = np.mean(null_kappas <= observed + 1e-9)     # 1e-9 allows for rounding
        z_score = (observed - null_kappas.mean()) / null_kappas.std()
 
 .. list-table::
@@ -167,12 +167,12 @@ and the yeast proteome as the background:
      - Percentile
      - z-score
    * - ``BlockShuffle(k=1)``
-     - 0.127
+     - 0.130
      - 0.92
      - 1.5
    * - ``BlockShuffle(k=3)``
-     - 0.238
-     - 0.51
+     - 0.237
+     - 0.52
      - -0.1
    * - ``KletShuffle(k=2)``
      - 0.289

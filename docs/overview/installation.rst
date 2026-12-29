@@ -79,6 +79,20 @@ sparrow takes its version from these tags when it is built, so
 names the commit, for example ``0.2.2+97.gc0df3a3``. This documentation was built
 from sparrow |release|.
 
+.. warning::
+   sparrow is installed as ``idptools-sparrow`` and imported as ``sparrow``. It
+   used to be installed as ``sparrow`` too, and the ``sparrow`` on PyPI is an
+   unrelated package. If you have either of those, remove it first::
+
+       pip uninstall sparrow idptools-sparrow        # or: uv pip uninstall ...
+
+   They all use the same folder, so with two installed Python may run the wrong
+   one. ``pip`` stops with a message if it finds one of them. ``uv`` cannot check
+   before it installs, so there sparrow warns you when you import it instead. The
+   exception is an editable install (``-e``) with ``uv`` over an old sparrow: the
+   old one is still what gets imported, and it knows nothing of this check, so
+   remove it first or look at ``sparrow.__file__`` afterwards.
+
 Install for development
 ^^^^^^^^^^^^^^^^^^^^^^^
 

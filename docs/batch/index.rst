@@ -73,9 +73,13 @@ with several sets of arguments - ``[{"charge_at_pH": {"pH": 6.0}},
 {"charge_at_pH": {"pH": 7.0}}]`` - and each is computed.
 
 A value is free to read with the same arguments it was computed with; with any
-others, it is computed then, and cached in turn. Every name and its arguments
-are checked before anything is computed, so a typo fails at once - with a
-suggestion, for a name - rather than an hour into a run.
+others, it is computed then, and cached in turn. Every name and the names of its
+arguments are checked before anything is computed, so a typo fails at once - with
+a suggestion, for a name - rather than an hour into a run. So are the values of
+the arguments of the predictions and the NARDINI methods. Any other value is
+checked by its method when it is computed, which is before the networks and the
+scrambles run. An error about a sequence names it by its key, or by its position
+in a list.
 
 What goes in, and what comes out
 --------------------------------
@@ -132,8 +136,13 @@ What is computed for the whole batch
 
 Every other value is computed one protein at a time, by the method itself, so
 the call is the same if it gains a batch function later; none of them runs a
-network. ``show_progress=True`` shows a progress bar for each, and for each
-network.
+network. ``generate_phosphoisoforms`` with ``mode="predict"`` reads the three
+phosphorylation predictions, which are made for the whole batch first. Its
+``max_memory_GB`` limits the memory for the isoforms of the whole batch together.
+``show_progress=True`` shows a progress bar for each, and for each network.
+
+Phosphosites need a sequence of at least 9 residues, so a batch with a shorter one
+is refused before anything runs, unless you ask for ``raw_values``.
 
 How exact the values are
 ------------------------
@@ -144,8 +153,9 @@ can differ from one made for the sequence alone at the networks' 32-bit
 precision, because a batch is summed in a different order: about 1e-7
 relative for the ALBATROSS values, and one place in the last rounded decimal
 for the per-residue probabilities and metapredict's scores (see
-:doc:`../power_user/networks` for the measurements). A prediction that a ``Protein`` you pass in
-has already made is kept, so a value you have already read does not change.
+:doc:`../power_user/networks` for the measurements). A prediction or NARDINI
+result that a ``Protein`` you pass in already has is kept, not computed again, so a
+value you have already read does not change.
 
 Options
 -------
@@ -155,7 +165,8 @@ Options
 * ``show_progress`` -- progress bars for each ALBATROSS network, the NARDINI
   scrambles, and each value computed one protein at a time.
 * ``batch_size`` -- sequences per forward pass, for the networks and for
-  metapredict, if given.
+  metapredict, if given. metapredict takes only powers of two from 32 up, so it is
+  given the next one up from any other size.
 * ``device`` and ``gpuid`` -- where to run the networks, sparrow's and
   metapredict's, as :func:`~sparrow.predictors.batch_predictor.batch_predict`
   takes them (:doc:`../power_user/networks`): ``device="auto"`` (the default) runs sparrow's

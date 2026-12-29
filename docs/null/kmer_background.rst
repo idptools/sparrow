@@ -93,6 +93,12 @@ background's, and a third are chance. With no grammar in the background -
 every k-mer as frequent as its residues make it - the nulls are plain
 shuffles, which a test checks.
 
+In a short sequence, blocks of one repeated residue are rarer than the
+background and the composition together call for: with ``k=3``, by 11-19% in
+sequences of about 20 residues, 5-8% in 50, 3-4% in 100 and 1-2% in 250. For
+runs of one residue in a short sequence, :doc:`MarkovBackground
+<markov_background>` comes closer. :doc:`composition` explains why.
+
 When the background falls short
 -------------------------------
 

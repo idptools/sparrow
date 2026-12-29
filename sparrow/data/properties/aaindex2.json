@@ -2725,7 +2725,7 @@
   },
   "DAYM780301": {
     "accession": "DAYM780301",
-    "description": "Log odds matrix for 250 PAMs (Dayhoff et al., 1978) R",
+    "description": "Log odds matrix for 250 PAMs (Dayhoff et al., 1978)",
     "reference": null,
     "authors": "Dayhoff, M.O., Schwartz, R.M. and Orcutt, B.C.",
     "title": "A model of evolutionary change in proteins",
@@ -37274,7 +37274,7 @@
   },
   "DAYM780302": {
     "accession": "DAYM780302",
-    "description": "Log odds matrix for 40 PAMs (Dayhoff et al., 1978) R",
+    "description": "Log odds matrix for 40 PAMs (Dayhoff et al., 1978)",
     "reference": null,
     "authors": "Dayhoff, M.O., Schwartz, R.M. and Orcutt, B.C.",
     "title": "A model of evolutionary change in proteins",

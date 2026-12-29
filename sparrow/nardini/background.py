@@ -40,6 +40,7 @@ too small or too many features are constant; see
 background is still returned and still usable - this is advice, not an error.
 """
 
+import copy
 import json
 import os
 import warnings
@@ -84,6 +85,12 @@ REFERENCE_SPECIES = {
 _NONSTANDARD_RESIDUES = ("X", "U", "Z", "J", "B", "O")
 
 _FORMAT_VERSION = 1
+
+#: A standard deviation below this fraction of the feature's mean (or of 1, for a
+#: smaller mean) is rounding error in a feature that never varies. It arises when the
+#: same composition is summed at different lengths, and would otherwise give z-scores
+#: of around 1e15. The smallest real one in the bundled backgrounds is 2e-4.
+_DEGENERATE_SCALE = 1e-12
 
 #: Sequences scored per composition_matrix call while building a background:
 #: enough to get the benefit of computing a batch at once, few enough that memory
@@ -156,9 +163,10 @@ class NardiniBackground:
     def zscores(self, values):
         """Convert raw compositional values into z-scores.
 
-        Features whose background standard deviation is zero - meaning every
-        reference sequence had the identical value, so the feature carries no
-        information - are returned as 0.0 rather than as infinity.
+        Features whose background standard deviation is zero, or no more than
+        rounding error - meaning every reference sequence had the same value, so the
+        feature carries no information - are returned as 0.0 rather than as a huge or
+        infinite number.
 
         Parameters
         ----------
@@ -190,7 +198,7 @@ class NardiniBackground:
             )
 
         # only divide where the background actually varies
-        usable = self.std > 0
+        usable = _varies(self.mean, self.std)
         out = np.zeros_like(values, dtype=np.float64)
         np.divide(
             values - self.mean,
@@ -302,6 +310,23 @@ class NardiniBackground:
 
 # .................................................................
 #
+def _varies(mean, std):
+    """Which features of a background have a standard deviation to divide by.
+
+    Parameters
+    ----------
+    mean, std : numpy.ndarray
+        Per-feature mean and standard deviation.
+
+    Returns
+    -------
+    numpy.ndarray
+        Boolean mask, False where ``std`` is zero or only rounding error (see
+        :data:`_DEGENERATE_SCALE`).
+    """
+    return std > _DEGENERATE_SCALE * np.maximum(1.0, np.abs(mean))
+
+
 _REFERENCE_CACHE = {}
 
 
@@ -328,7 +353,8 @@ def load_reference_background(species="human"):
     Returns
     -------
     NardiniBackground
-        The published background. ``num_sequences`` is None because the source
+        The published background, as a copy of your own, so changing it does not
+        change the one sparrow uses. ``num_sequences`` is None because the source
         tables do not record it; ``metadata`` carries the provenance and citation.
 
     Raises
@@ -364,13 +390,11 @@ def load_reference_background(species="human"):
             f"{sorted(REFERENCE_SPECIES)}. Use build_background() to make your own."
         )
 
-    if key in _REFERENCE_CACHE:
-        return _REFERENCE_CACHE[key]
+    if key not in _REFERENCE_CACHE:
+        path = sparrow.data_path(f"nardini/gin_composition_prior_{key}_v1.npz")
+        _REFERENCE_CACHE[key] = NardiniBackground.load(path)
 
-    path = sparrow.data_path(f"nardini/gin_composition_prior_{key}_v1.npz")
-    background = NardiniBackground.load(path)
-    _REFERENCE_CACHE[key] = background
-    return background
+    return copy.deepcopy(_REFERENCE_CACHE[key])
 
 
 # .................................................................
@@ -452,7 +476,7 @@ def _warn_about_quality(count, degenerate):
     count : int
         Number of sequences that contributed.
     degenerate : numpy.ndarray
-        Indices of features whose standard deviation is exactly zero.
+        Indices of features that do not vary across the set.
     """
     problems = []
 
@@ -547,7 +571,8 @@ def build_background(
 
     Sequences containing non-standard residues (``X``, ``U``, ``Z``, ``J``, ``B``,
     ``O``) are skipped, matching the NARDINI+ reference implementation. The number
-    skipped is recorded in the returned object's ``metadata``.
+    skipped is recorded in the returned object's ``metadata``. Any other character
+    that is not one of the 20 standard residues, such as a gap or a stop, raises.
 
     Parameters
     ----------
@@ -567,7 +592,9 @@ def build_background(
         Default False.
     **read_fasta_kwargs
         Additional keyword arguments forwarded to ``protfasta.read_fasta`` when
-        ``source`` is a filename (for example ``invalid_sequence_action``).
+        ``source`` is a filename. ``invalid_sequence_action`` defaults to
+        ``'ignore'``, where protfasta's own default refuses the whole file, so that
+        sequences with non-standard residues reach the filter above.
 
     Returns
     -------
@@ -577,7 +604,8 @@ def build_background(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If no usable sequences were found.
+        If no usable sequences were found, or one contains a character that is
+        neither a standard residue nor one of the skipped ones.
 
     Warns
     -----
@@ -612,6 +640,9 @@ def build_background(
     mean = np.zeros(n_features, dtype=np.float64)
     m2 = np.zeros(n_features, dtype=np.float64)
 
+    # protfasta refuses a file holding any non-standard residue unless told otherwise,
+    # but here those sequences are skipped and counted, as they are for a dict
+    read_fasta_kwargs.setdefault("invalid_sequence_action", "ignore")
     iterator = _iter_named_sequences(source, **read_fasta_kwargs)
     if show_progress:
         from tqdm import tqdm
@@ -643,7 +674,7 @@ def build_background(
     # population standard deviation, matching np.std's default
     std = np.sqrt(m2 / count)
 
-    degenerate = np.flatnonzero(std == 0)
+    degenerate = np.flatnonzero(~_varies(mean, std))
 
     resolved_metadata = {
         "num_sequences_used": count,

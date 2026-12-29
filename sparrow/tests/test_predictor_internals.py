@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 
+from sparrow import Protein
 from sparrow.predictors import outputs
 from sparrow.predictors.network_loader import load_parrot_network
+from sparrow.predictors.phosphorylation.phospho_predictor_utils import return_hits
 from sparrow.sparrow_exceptions import SparrowException
 
 SEQ = "MEEEKKKKSSSTTTDDDQQQQNNNNGGGGSSSS"
@@ -109,3 +111,51 @@ def test_predictor_facade_matches_standalone_rg():
     facade = p.predictor.radius_of_gyration(use_scaled=False, safe=False)
     standalone = RgPredictor().predict_rg(SEQ)
     assert np.isclose(facade, standalone)
+
+
+# -- phosphosites (made from the per-residue probabilities) -----------------
+
+
+def sites_near_a_likely_residue(length, likely, windowsize):
+    """The sites called in a sequence of serines when only one residue is likely to be phosphorylated."""
+    probability = [0.0] * length
+    probability[likely] = 0.9
+    return return_hits("S" * length, probability, "S", windowsize=windowsize, return_sites_only=True)
+
+
+@pytest.mark.parametrize("windowsize", [1, 4])
+@pytest.mark.parametrize("extra_residues", [0, 1, 12])
+def test_the_phosphosite_window_reaches_as_far_after_a_residue_as_before_it(windowsize, extra_residues):
+    # from the shortest sequence allowed, with the likely residue at every position, so
+    # the window is cut off at each end as well as whole
+    length = 2 * windowsize + 1 + extra_residues
+    for likely in range(length):
+        first, last = max(0, likely - windowsize), min(length - 1, likely + windowsize)
+        assert sites_near_a_likely_residue(length, likely, windowsize) == list(range(first, last + 1))
+
+
+def test_a_sequence_shorter_than_the_phosphosite_window_is_refused():
+    with pytest.raises(SparrowException, match="sequence length is less than"):
+        sites_near_a_likely_residue(8, likely=3, windowsize=4)
+
+
+def test_only_the_target_residue_is_called_a_phosphosite():
+    probability = [0.0] * 4 + [0.9] + [0.0] * 4
+    assert return_hits("SAAAAATTS", probability, "S") == [1, 0, 0, 0, 0, 0, 0, 0, 1]
+
+
+def test_a_serine_four_residues_after_a_likely_one_is_a_phosphosite():
+    # in p53, S362 is predicted at just above the threshold of 0.6, and S366 is four
+    # residues after it
+    p53 = "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPRMPEAAPPVAPAPAAPTPAAPAPAPSWPLSSSVPSQKTYQGSYGFRLGFLHSGTAKSVTCTYSPALNKMFCQLAKTCPVQLWVDSTPPPGTRVRAMAIYKQSQHMTEVVRRCPHHERCSDSDGLAPPQHLIRVEGNLRVEYLDDRNTFRHSVVVPYEPPEVGSDCTTIHYNYMCNSSCMGGMNRRPILTIITLEDSSGNLLGRNSFEVRVCACPGRDRRTEEENLRKKGEPHHELPPGSTKRALPNNTSSSPQPKKKPLDGEYFTLQIRGRERFEMFRELNEALELKDAQAGKEPGGSRAHSSHLKSKKGQSTSRHKKLMFKTEGPDSD"
+    assert Protein(p53).predictor.serine_phosphorylation(return_sites_only=True) == [361, 365, 370, 375, 377]
+
+
+# -- PScore ------------------------------------------------------------------
+
+
+def test_negative_pscores_are_kept_raw_and_clipped_to_zero_by_default():
+    predictor = Protein("M" + "L" * 30 + "DEKR" * 10).predictor
+    raw, normalized = predictor.pscore(normalized=False), predictor.pscore()
+    assert raw.min() < 0
+    assert np.array_equal(normalized, np.clip(raw / 6, 0, 1))

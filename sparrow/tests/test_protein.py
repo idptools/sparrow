@@ -14,6 +14,7 @@ from sparrow.sequence_analysis.elm import (
     compute_lost_elms,
     compute_retained_elms,
 )
+from sparrow.sparrow_exceptions import SparrowException
 
 CANONICAL_SEQUENCE = "MKASNDYTQQATQSYGAYPTQPGQGYSQQSSQPYGQQSYSGYSQSTDTSGYGQSSYSSYGQ"
 BROKEN_SEQUENCE = "MKASNDYTQQATQSYGAYPTQPGQGYSQQSSQPYGQQSYSGYSQSTDTSXYGQSSYSSYXQ"
@@ -112,6 +113,22 @@ def test_compute_residue_fractions_for_custom_group(canonical_protein):
     assert canonical_protein.compute_residue_fractions(["P", "E", "K", "R", "D"]) == (
         pytest.approx(0.09836065573770492)
     )
+
+
+def test_compute_residue_fractions_takes_either_case(canonical_protein):
+    assert canonical_protein.compute_residue_fractions("pekrd") == canonical_protein.compute_residue_fractions("PEKRD")
+
+
+def test_compute_residue_fractions_ignores_a_non_standard_selector(canonical_protein):
+    assert canonical_protein.compute_residue_fractions(["X", "Z"]) == 0.0
+    assert canonical_protein.compute_residue_fractions(["Q", "X"]) == canonical_protein.compute_residue_fractions("Q")
+
+
+@pytest.mark.parametrize("selector", [["X"], ["E", "X"], ["E"], []])
+def test_compute_residue_fractions_rejects_a_non_standard_sequence(selector):
+    # with no standard residue selected this used to be 0.0, though the sequence holds X
+    with pytest.raises(SparrowException, match="non-standard residue"):
+        Protein("MEXXGGGG").compute_residue_fractions(selector)
 
 
 def test_patch_fraction_matches_functional_api_on_canonical_sequence(canonical_protein):

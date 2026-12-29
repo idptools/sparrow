@@ -23,8 +23,9 @@ it onto human ones::
 
     assign_gin_clusters(vectors, reference=reference)
 
-Any backend works. The centroids record which statistic produced them, and
-``assign_gin_clusters`` refuses to mix spaces - so ``'iwd'`` vectors against
+Any backend works, and so do vectors without a background, whose centroids then hold
+the patterning features alone. The centroids record which statistic, null method and
+settings produced them, and ``assign_gin_clusters`` refuses to mix spaces - so ``'iwd'`` vectors against
 ``'iwd'`` centroids is fine, while ``'iwd'`` vectors against the bundled
 ``'nardini'`` centroids is not.
 
@@ -282,8 +283,8 @@ def build_gin_reference(
     Returns
     -------
     sparrow.nardini.gin.GINReference
-        Centroids, per-cluster sizes, derived descriptions, and metadata
-        recording k, clip, seed, inertia and the backend.
+        Centroids, per-cluster sizes, derived descriptions, the settings recorded on
+        ``result``, and metadata recording k, clip, seed, inertia and the backend.
 
     Raises
     ------
@@ -310,6 +311,7 @@ def build_gin_reference(
         if backend not in (None, resolved_backend) or null_method not in (None, recorded_method):
             raise SparrowException("backend and null_method must match the supplied vector metadata")
         null_method = recorded_method
+        settings = getattr(result, "settings", None)
         num_sequences = len(getattr(result, "names", vectors))
     else:
         vectors = np.atleast_2d(np.asarray(result, dtype=np.float64))
@@ -320,6 +322,7 @@ def build_gin_reference(
             )
         names = list(feature_names)
         resolved_backend = backend or DEFAULT_BACKEND
+        settings = None  # an array does not record them
         num_sequences = vectors.shape[0]
 
     null_method = resolve_null_method(null_method)
@@ -395,6 +398,7 @@ def build_gin_reference(
         metadata=metadata,
         backend=resolved_backend,
         null_method=null_method,
+        settings=settings,
     )
 
 
@@ -423,10 +427,11 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
     Returns
     -------
     dict
-        ``'pairs'`` is a list of dicts, one per cluster of ``reference``, each with
-        ``'cluster'``, ``'description'``, ``'matched_cluster'``,
-        ``'matched_description'``, ``'distance'`` and ``'num_idrs'``.
-        ``'mean_distance'`` and ``'median_distance'`` summarize the match.
+        ``'pairs'`` is a list of dicts, each with ``'cluster'``, ``'description'``,
+        ``'matched_cluster'``, ``'matched_description'``, ``'distance'`` and
+        ``'num_idrs'``. There is one per cluster of whichever reference has fewer, and
+        ``'unmatched'`` counts the clusters of the other that are left without a
+        partner. ``'mean_distance'`` and ``'median_distance'`` summarize the match.
 
         Two yardsticks make those numbers interpretable, and you need both.
         ``'separation_scale'`` is the typical spacing between the *other*
@@ -446,8 +451,8 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If the two references have different feature spaces, backends or null methods,
-        or if either has more clusters than the other can pair with.
+        If the two references have different feature spaces, backends, null methods or
+        recorded settings (typeset, window size and abundance threshold).
 
     Examples
     --------
@@ -457,7 +462,7 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
     """
     from scipy.optimize import linear_sum_assignment
 
-    from sparrow.nardini.gin import _resolve_reference
+    from sparrow.nardini.gin import _resolve_reference, _setting_differences
 
     other = _resolve_reference(other, reference.null_method)
 
@@ -472,6 +477,12 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
             f"Cannot compare centroids in '{reference.backend}' space with the {reference.null_method} null "
             f"against '{other.backend}' space with the {other.null_method} null - the scores are on "
             "different scales."
+        )
+    used, other_used = _setting_differences(reference.settings, other.settings)
+    if used:
+        raise SparrowException(
+            f"Cannot compare centroids built with {used} against ones built with {other_used} - their "
+            "patterning features measure different things."
         )
 
     # Squared Euclidean, matching assign_gin_clusters and

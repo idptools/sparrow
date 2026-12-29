@@ -19,15 +19,20 @@ def uniprot_fetch(uniprot_accession):
     Returns
     -------
     Protein or None
-        ``Protein`` object if retrieval succeeds, otherwise ``None`` (e.g. if
-        accession not found or service error pattern detected).
+        ``Protein`` object if retrieval succeeds, or ``None`` if UniProt
+        answers with anything other than a sequence (e.g. if the accession is
+        not found, or the service has a problem).
+
+    Raises
+    ------
+    urllib3.exceptions.HTTPError
+        If UniProt cannot be reached, for example with no network connection.
 
     Notes
     -----
     The returned object is constructed from the raw FASTA sequence; any header
-    metadata is discarded. Errors are silenced and expressed as ``None`` to
-    keep this helper lightweight. For robust batch workflows prefer the UniProt
-    API clients or bulk download services.
+    metadata is discarded. For robust batch workflows prefer the UniProt API
+    clients or bulk download services.
     """
     http = urllib3.PoolManager()
     r = http.request("GET", f"https://www.uniprot.org/uniprot/{uniprot_accession}.fasta")

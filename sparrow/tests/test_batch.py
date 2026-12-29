@@ -1,6 +1,7 @@
 """sparrow.batch: many sequences in, Protein objects out, with the named values computed."""
 
 import dataclasses
+import inspect
 from pathlib import Path
 
 import numpy as np
@@ -162,6 +163,41 @@ def test_an_item_that_is_not_a_sequence_is_refused_by_its_key():
         sparrow.batch({"good": SEQUENCES["medium"], "bad": 7}, ["FCR"])
 
 
+@pytest.mark.parametrize(
+    "name", ["predictor.dssp_helicity", "predictor.disorder", "predictor.pLDDT", "nardini.gin_cluster"]
+)
+@pytest.mark.parametrize("sequence", ["MEEXKKK", ""])
+def test_a_sequence_that_cannot_be_predicted_or_scored_is_refused_by_its_key(name, sequence):
+    # the first already has its prediction, so the network is given only the others
+    done = Protein(SEQUENCES["medium"])
+    sparrow.batch([done], [name])
+
+    with pytest.raises(SparrowException, match="'bad'"):
+        sparrow.batch({"done": done, "good": SEQUENCES["short"], "bad": sequence}, [name])
+    with pytest.raises(SparrowException, match=r"(sequence|for) 2\b"):
+        sparrow.batch([done, SEQUENCES["short"], sequence], [name])
+
+
+@pytest.mark.parametrize(
+    "name", ["FCR", "charge_at_pH", {"linear_sequence_profile": {"mode": "FCR"}}, "nardini.composition"]
+)
+def test_a_sequence_a_value_cannot_be_computed_for_is_refused_by_its_key(name):
+    with pytest.raises(SparrowException, match="for sequence 'bad': "):
+        sparrow.batch({"good": SEQUENCES["short"], "bad": "MEEXKKKSSS"}, [name])
+    with pytest.raises(SparrowException, match="for sequence 1: "):
+        sparrow.batch([SEQUENCES["short"], "MEEXKKKSSS"], [name])
+
+
+@pytest.mark.parametrize("name", [prediction_param(name) for name in PREDICTION_NAMES])
+@pytest.mark.parametrize("sequence", ["MEEXKKKSSS", ""])
+def test_a_sequence_that_cannot_be_predicted_raises_the_same_alone_as_in_a_batch(name, sequence):
+    with pytest.raises(SparrowException) as alone:
+        read_back(Protein(sequence), name, {})
+    with pytest.raises(SparrowException) as batched:
+        sparrow.batch([sequence], [name])
+    assert type(alone.value) is type(batched.value)
+
+
 # .................................................................
 # what is asked for
 #
@@ -223,6 +259,37 @@ def test_a_missing_argument_is_refused_with_how_to_give_it():
         sparrow.batch(SEQUENCES, ["compute_iwd"])
 
 
+@pytest.mark.parametrize(
+    ("name", "arguments", "problem"),
+    [
+        ("low_complexity_domains", {}, "missing a required argument: 'residue_selector'"),
+        ("low_complexity_mask", {"mode": "holt-permissive"}, "missing a required argument: 'residue_selector'"),
+        (
+            "low_complexity_domains",
+            {"residue_selector": "Q", "min_length": 5},
+            "unexpected keyword argument 'min_length'",
+        ),
+        ("plaac_prion_like_domains", {"corelength": 30}, "unexpected keyword argument 'corelength'"),
+        ("compute_iwd_charged_weighted", {}, "missing a required argument: 'charge'"),
+    ],
+)
+def test_arguments_a_method_passes_on_are_checked_before_anything_is_computed(monkeypatch, name, arguments, problem):
+    monkeypatch.setattr("sparrow.properties.compute", fail)
+    with pytest.raises(SparrowException, match=f"{name} cannot be called with .*{problem}"):
+        sparrow.batch(SEQUENCES, ["FCR", {name: arguments}])
+
+
+def test_every_method_that_passes_arguments_on_is_checked():
+    # a method with **kwargs has to be listed with the function they go to
+    methods = []
+    for name in _available_names():
+        accessor, _, attribute = name.rpartition(".")
+        member = inspect.getattr_static(sparrow.batching._owner_class(accessor or None), attribute)
+        if inspect.isfunction(member) and inspect.getfullargspec(member).varkw is not None:
+            methods.append(name)
+    assert sorted(methods) == sorted(sparrow.batching._KWARGS_FUNCTIONS)
+
+
 @pytest.mark.parametrize("names", [{"charge_at_pH": 6.0}, [{"charge_at_pH": 6.0}]])
 def test_arguments_that_are_not_a_dict_or_none_are_refused(names):
     with pytest.raises(SparrowException, match="must be a dict, such as .*, or None"):
@@ -273,6 +340,68 @@ def test_every_name_is_checked_before_anything_is_computed(monkeypatch):
     monkeypatch.setattr("sparrow.properties.compute", fail)
     with pytest.raises(SparrowException, match="is not something a Protein computes"):
         sparrow.batch(SEQUENCES, ["FCR", "not_a_value"])
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments", "problem"),
+    [
+        ("predictor.dssp_helicity", {"mode": "clas"}, "mode passed value"),
+        ("predictor.dssp_coil", {"threshold": 2}, "Threshold must be between 0 and 1"),
+        ("predictor.dssp_extended", {"minimum_extended_length": 0}, "Minlen must be 1 or greater"),
+        ("predictor.serine_phosphorylation", {"raw_values": True, "return_sites_only": True}, "cannot have both"),
+        ("nardini.gin_cluster", {"background": None}, "a background is required"),
+        ("nardini.vector", {"num_scrambles": 10}, "num_scrambles"),
+        ("nardini.patterning", {"blob_size": 0}, "blob_size"),
+        # checked by its own method, which runs before any network does
+        ("linear_sequence_profile", {"mode": "FRC"}, "for sequence 'short': "),
+    ],
+)
+def test_the_values_of_arguments_are_checked_before_the_networks_run(monkeypatch, name, arguments, problem):
+    monkeypatch.setattr(BaseNetworkPredictor, "predict_many", fail)
+    monkeypatch.setattr("sparrow.nardini.batch.score_in_parallel", fail)
+    with pytest.raises(SparrowException, match=problem):
+        sparrow.batch(SEQUENCES, ["predictor.asphericity", "nardini.vector", {name: arguments}])
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "predictor.serine_phosphorylation",
+        {"predictor.tyrosine_phosphorylation": {"return_sites_only": True}},
+        {"generate_phosphoisoforms": {"mode": "predict"}},
+    ],
+)
+def test_phosphosites_are_refused_for_a_sequence_too_short_to_have_them(monkeypatch, name):
+    monkeypatch.setattr(BaseNetworkPredictor, "predict_many", fail)
+    with pytest.raises(SparrowException, match="for sequence 'tiny': .*length is less than"):
+        sparrow.batch({**SEQUENCES, "tiny": "MSTY"}, [name])
+
+
+def test_the_raw_phosphorylation_values_need_no_minimum_length():
+    protein = sparrow.batch(["MSTY"], {"predictor.serine_phosphorylation": {"raw_values": True}})[0]
+    assert len(protein.predictor.serine_phosphorylation(raw_values=True)) == 4
+
+
+@pytest.mark.parametrize("batch_size", [0, -1])
+def test_a_batch_size_below_one_is_refused(batch_size):
+    with pytest.raises(SparrowException, match="batch_size must be at least 1"):
+        sparrow.batch(SEQUENCES, ["predictor.asphericity"], batch_size=batch_size)
+
+
+@pytest.mark.parametrize("batch_size", [1, 16, 100])
+def test_any_batch_size_from_one_up_works_for_the_networks_and_metapredict(batch_size):
+    names = ["predictor.asphericity", "predictor.disorder", "predictor.pLDDT"]
+    proteins = sparrow.batch(SEQUENCES, names, batch_size=batch_size)
+    for key, sequence in SEQUENCES.items():
+        for name in names:
+            assert_close_prediction(read_back(proteins[key], name, {}), read_back(Protein(sequence), name, {}), name)
+
+
+@pytest.mark.parametrize(("batch_size", "given"), [(1, 32), (32, 32), (33, 64), (100, 128), (1024, 1024)])
+def test_metapredict_is_given_the_next_batch_size_up_that_it_takes(batch_size, given):
+    from sparrow.predictors import _metapredict_options
+
+    assert _metapredict_options(batch_size, None, False, "auto")["batch_size"] == given
 
 
 # .................................................................
@@ -417,6 +546,20 @@ def test_the_polymeric_predictions_read_the_batch_predictions(monkeypatch):
         )
 
 
+def test_phosphoisoforms_from_predicted_sites_read_the_batch_predictions(monkeypatch):
+    # a low rate, since every combination of the sites would be a great many
+    arguments = {"mode": "predict", "phospho_rate": 0.2}
+    with monkeypatch.context() as patched:
+        patched.setattr(BaseNetworkPredictor, "predict", fail)
+        proteins = sparrow.batch(SEQUENCES, {"generate_phosphoisoforms": arguments})
+
+    isoforms = {key: protein.generate_phosphoisoforms(**arguments) for key, protein in proteins.items()}
+    assert isoforms == {
+        key: Protein(sequence).generate_phosphoisoforms(**arguments) for key, sequence in SEQUENCES.items()
+    }
+    assert len(isoforms["short"]) > 1
+
+
 def test_the_nardini_vectors_are_each_proteins_own_to_the_last_bit():
     proteins = sparrow.batch(SEQUENCES, {"nardini.vector": NARDINI_ARGUMENTS}, n_processes=1)
     for key, sequence in SEQUENCES.items():
@@ -428,20 +571,23 @@ def test_the_nardini_methods_read_the_batch_scrambles(monkeypatch):
     import sparrow.nardini.batch
     import sparrow.nardini.vectors
 
-    option_sets = []
-    real_nardini_proteins = sparrow.nardini.batch.nardini_proteins
+    scored = []
+    real_score_in_parallel = sparrow.nardini.batch.score_in_parallel
 
-    def counting_nardini_proteins(proteins, **options):
-        option_sets.append(options)
-        return real_nardini_proteins(proteins, **options)
+    def counting_score_in_parallel(pairs, *args, **options):
+        scored.extend(pairs)
+        return real_score_in_parallel(pairs, *args, **options)
 
-    monkeypatch.setattr(sparrow.nardini.batch, "nardini_proteins", counting_nardini_proteins)
-    names = {name: NARDINI_ARGUMENTS for name in ["nardini.vector", "nardini.gin_cluster", "nardini.patterning"]}
+    monkeypatch.setattr(sparrow.nardini.batch, "score_in_parallel", counting_score_in_parallel)
+    # patterning first, since it is the one that another method's result also answers
+    names = {name: NARDINI_ARGUMENTS for name in ["nardini.patterning", "nardini.vector", "nardini.gin_cluster"]}
     proteins = sparrow.batch(SEQUENCES, names, n_processes=1)
 
-    # GIN uses the default vector, so it shares the vector's scrambles; patterning
-    # needs no background, so it has its own
-    assert len(option_sets) == 2
+    # GIN uses the default vector, and patterning is half of it, so each sequence is
+    # scored once for all three, and not at all when it already has the result
+    assert len(scored) == len(SEQUENCES)
+    sparrow.batch(proteins, names, n_processes=1)
+    assert len(scored) == len(SEQUENCES)
 
     def fail(*args, **kwargs):
         raise AssertionError("a protein scrambled its own sequence")
@@ -469,9 +615,12 @@ def test_a_value_is_free_to_read_with_the_arguments_given_and_computed_with_othe
 
 
 @pytest.mark.parametrize("name", [prediction_param(name) for name in _available_names()])
-def test_every_name_batch_accepts_gives_what_a_protein_computes(name):
+def test_every_name_batch_accepts_gives_what_a_protein_computes(monkeypatch, name):
     arguments = ARGUMENTS.get(name, {})
-    proteins = sparrow.batch(SEQUENCES, {name: arguments}, n_processes=1)
+    with monkeypatch.context() as patched:
+        # whatever is asked for, no protein runs a network for itself during the batch
+        patched.setattr(BaseNetworkPredictor, "predict", fail)
+        proteins = sparrow.batch(SEQUENCES, {name: arguments}, n_processes=1)
     for key, sequence in SEQUENCES.items():
         assert_same(read_back(proteins[key], name, arguments), read_back(Protein(sequence), name, arguments), name)
 

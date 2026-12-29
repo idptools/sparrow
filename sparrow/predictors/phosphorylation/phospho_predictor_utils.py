@@ -3,6 +3,49 @@ import numpy as np
 from sparrow.sparrow_exceptions import SparrowException
 
 
+def check_result_options(seq, raw_values=False, return_sites_only=False, windowsize=4):
+    """Check that a phosphorylation method can return what it was asked for, before its network is run.
+
+    Parameters
+    ----------
+    seq : str
+        Amino acid sequence.
+    raw_values, return_sites_only, windowsize
+        As for :func:`phosphorylation_result`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``raw_values`` and ``return_sites_only`` are both True, or
+        phosphosites are wanted for a sequence too short to have them.
+    """
+    if raw_values and return_sites_only:
+        raise SparrowException("A phosphorylation prediction cannot have both raw_values and return_sites_only")
+    if not raw_values:
+        _check_long_enough(seq, windowsize)
+
+
+def _check_long_enough(seq, windowsize):
+    """Check that a sequence is at least as long as the window phosphosites are found in.
+
+    Parameters
+    ----------
+    seq : str
+        Amino acid sequence.
+    windowsize : int
+        Residues either side of the central one, as for :func:`return_hits`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the sequence is shorter than ``2 * windowsize + 1`` residues.
+    """
+    if len(seq) < (2 * windowsize) + 1:
+        raise SparrowException(
+            f"Cannot predict phosphosites when the sequence length is less than 1+{2 * windowsize}. NB: length = {len(seq)}"
+        )
+
+
 def return_hits(seq, phospho_probability, target_res, windowsize=4, threshold=0.6, return_sites_only=False):
     """
     Function that parses through a sequence and annotated phosphosite
@@ -11,8 +54,10 @@ def return_hits(seq, phospho_probability, target_res, windowsize=4, threshold=0.
 
     This function works by sliding a +/- windowsize window across the
     sequence and if the central residue in that window has a probability
-    > threshold then all the target_res in that window are set to be
-    putative phosphosites.
+    of at least threshold then all the target_res in that window are set
+    to be putative phosphosites. The window includes the residues exactly
+    windowsize before and after the central one, and stops at the ends of
+    the sequence.
 
     Parameters
     --------------
@@ -72,10 +117,7 @@ def return_hits(seq, phospho_probability, target_res, windowsize=4, threshold=0.
 
     potential_hits = set([])
 
-    if seqlen < (2 * windowsize) + 1:
-        raise SparrowException(
-            f"Cannot predict phosphosites when the sequence length is less than 1+{2 * windowsize}. NB: length = {seqlen}"
-        )
+    _check_long_enough(seq, windowsize)
 
     # for each residue
     for idx, res in enumerate(seq):
@@ -87,12 +129,12 @@ def return_hits(seq, phospho_probability, target_res, windowsize=4, threshold=0.
         # varying size until we get into the sequence
         if idx < windowsize:
             slice_start = 0
-            current_slice = seq[slice_start : idx + windowsize]
+            current_slice = seq[slice_start : idx + windowsize + 1]
 
         # while in the 'middle' of the sequence
         elif idx >= windowsize and idx <= (seqlen - (windowsize + 1)):
             slice_start = idx - windowsize
-            current_slice = seq[slice_start : idx + windowsize]
+            current_slice = seq[slice_start : idx + windowsize + 1]
 
         # at the C-terminus
         else:

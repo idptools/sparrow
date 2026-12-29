@@ -29,6 +29,7 @@ __all__ = [
     "DEFAULT_TYPESET",
     "resolve_typeset",
     "type_names",
+    "typeset_label",
     "patterning_feature_names",
 ]
 
@@ -155,6 +156,43 @@ def type_names(typeset=DEFAULT_TYPESET):
         Type names in their canonical order.
     """
     return tuple(resolve_typeset(typeset).keys())
+
+
+def _spell_out(groups):
+    """Write a grouping as text, such as ``'pol=CHNQST hyd=ILMV ...'``."""
+    return " ".join(f"{name}={''.join(sorted(residues))}" for name, residues in groups.items())
+
+
+def typeset_label(typeset=DEFAULT_TYPESET):
+    """Return a grouping as text, so that it can be compared with another and saved.
+
+    Two groupings have the same label only if they have the same types, holding the
+    same residues, in the same order. The order matters because it is the order of
+    the patterning features.
+
+    Parameters
+    ----------
+    typeset : {'8', '9'} or dict, optional
+        Grouping selector, see :func:`resolve_typeset`.
+
+    Returns
+    -------
+    str
+        ``'8'`` or ``'9'`` for a bundled grouping, however it was given. For any
+        other, its types and their residues.
+
+    Examples
+    --------
+    >>> typeset_label(TYPES_9)
+    '9'
+    >>> typeset_label({"charged": "DEKR", "other": "ACFGHILMNPQSTVWY"})
+    'charged=DEKR other=ACFGHILMNPQSTVWY'
+    """
+    label = _spell_out(resolve_typeset(typeset))
+    for name, bundled in _TYPESETS.items():
+        if label == _spell_out(bundled):
+            return name
+    return label
 
 
 def patterning_feature_names(typeset=DEFAULT_TYPESET):

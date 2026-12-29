@@ -15,7 +15,7 @@ kind cluster together.
    p.compute_iwd(["D", "E"])                    # clustering of acidic residues
    p.compute_iwd("ILVAM")                       # a string works too
    p.compute_iwd_charged_weighted("-")          # negative residues, weighted by local charge
-   p.compute_bivariate_iwd_charged_weighted()   # how positive and negative residues mix
+   p.compute_bivariate_iwd_charged_weighted()   # how close blocks of opposite charge lie
 
    p.compute_patch_fraction("Q")                # fraction of the sequence in Q-rich patches
 
@@ -40,8 +40,11 @@ versions use the local net charge per residue, over a window of 8:
 ``compute_iwd_charged_weighted`` weights each residue of one sign by the
 magnitude of the local NCPR at its position, and a residue whose local NCPR has
 the opposite sign contributes nothing; ``compute_bivariate_iwd_charged_weighted``
-weights each pair of oppositely charged residues by the difference in their
-local NCPR, to measure how intermixed the two signs are.
+divides the difference in local NCPR between each pair of oppositely charged
+residues by their separation, and divides the sum over every pair by the number
+of negative residues. It is high when blocks of opposite charge lie close
+together, and near 0 when the two signs are well mixed, because the local net
+charge then cancels.
 
 Patches
 -------

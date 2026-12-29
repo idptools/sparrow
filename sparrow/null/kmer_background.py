@@ -350,21 +350,22 @@ def _build_null(
     null : numpy.ndarray
         The null, as residue codes.
     split : int
-        How many blocks were drawn as two smaller ones.
+        How many of the planned blocks were drawn as smaller ones.
     """
     left = composition.copy()
-    to_draw = [int(size) for size in rng.permutation(plan)]
+    # each block still to draw, and whether it was planned or is part of one that was split
+    to_draw = [(int(size), True) for size in rng.permutation(plan)]
     blocks = []
     split = 0
 
     while to_draw:
-        size = to_draw.pop()
+        size, was_planned = to_draw.pop()
         block = _draw_block(size, left, groups, tilted, rng)
         if block is None:
             # no k-mer of this size in the background is made of the residues
             # left, so the block is drawn as one a residue shorter and a single residue
-            to_draw.extend([1, size - 1])
-            split += 1
+            to_draw.extend([(1, False), (size - 1, False)])
+            split += was_planned
             continue
         left -= np.bincount(block, minlength=encoding.NUM_RESIDUES)
         blocks.append(block)

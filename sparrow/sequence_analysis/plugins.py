@@ -41,6 +41,37 @@ if TYPE_CHECKING:  # pragma: no cover - only for type checking
 
 __all__ = ["PluginWrapper", "PluginManager", "BasePlugin"]
 
+# The module every contributed plugin is in
+_CONTRIBUTED_MODULE = "sparrow.sequence_analysis.community_plugins.contributed"
+
+
+def _contributed_plugins():
+    """Import the contributed plugins.
+
+    Returns
+    -------
+    dict[str, type]
+        Each plugin class defined in the contributed module, by its name.
+
+    Raises
+    ------
+    ModuleNotFoundError
+        If the module needs a package that is not installed.
+    """
+    try:
+        module = importlib.import_module(_CONTRIBUTED_MODULE)
+    except ModuleNotFoundError as error:
+        raise ModuleNotFoundError(
+            f"sparrow's plugins could not be loaded: {_CONTRIBUTED_MODULE} needs {error.name!r}, which is not "
+            "installed.",
+            name=error.name,
+        ) from error
+    return {
+        name: obj
+        for name, obj in inspect.getmembers(module, inspect.isclass)
+        if issubclass(obj, BasePlugin) and obj.__module__ == _CONTRIBUTED_MODULE
+    }
+
 
 class PluginWrapper:
     """Callable wrapper adding argument-aware result caching for a plugin.
@@ -144,6 +175,11 @@ class PluginManager:
         ----------
         protein_obj : Protein
             Protein instance passed to each plugin upon first access.
+
+        Raises
+        ------
+        ModuleNotFoundError
+            If the contributed plugins need a package that is not installed.
         """
         self.__protein_obj = protein_obj
         # Memoization for both args and no-args results
@@ -164,16 +200,7 @@ class PluginManager:
         list[str]
             Sorted list of discovered plugin class names (may be empty).
         """
-        plugin_module = "sparrow.sequence_analysis.community_plugins.contributed"
-        try:
-            module = importlib.import_module(plugin_module)
-            return [
-                name
-                for name, obj in inspect.getmembers(module, inspect.isclass)
-                if issubclass(obj, BasePlugin) and obj.__module__ == plugin_module
-            ]
-        except ModuleNotFoundError:
-            return []
+        return list(_contributed_plugins())
 
     def __getattr__(self, name: str):
         """Lazily load a plugin and return its callable wrapper.
@@ -191,19 +218,22 @@ class PluginManager:
         Raises
         ------
         AttributeError
-            If the named plugin cannot be found or is not a valid subclass.
+            If there is no plugin of that name.
         """
+        # Python gets here only for a name this object does not have, so one that
+        # starts with an underscore is never a plugin. copy and pickle ask for some
+        # before the object has any of its attributes, self.__plugins included, and
+        # looking for it here would then come straight back to this method for ever
+        if name.startswith("_"):
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
         if name not in self.__plugins:
-            try:
-                module = importlib.import_module("sparrow.sequence_analysis.community_plugins.contributed")
-                plugin_class = getattr(module, name)
-                if not issubclass(plugin_class, BasePlugin):
-                    raise AttributeError(f"{name} is not a valid plugin.")
-                self.__plugins[name] = plugin_class(protein=self.__protein_obj)
-            except (ModuleNotFoundError, AttributeError):
+            plugin_class = _contributed_plugins().get(name)
+            if plugin_class is None:
                 raise AttributeError(
                     f"Plugin '{name}' not found. Available plugins are: {list(self._available_plugins)}"
                 )
+            self.__plugins[name] = plugin_class(protein=self.__protein_obj)
 
         plugin_instance = self.__plugins[name]
 

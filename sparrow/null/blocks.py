@@ -11,7 +11,6 @@ mix of the sizes adds up to the length.
 
 from __future__ import annotations
 
-import itertools
 from collections.abc import Iterable, Sequence
 
 import numpy as np
@@ -90,39 +89,38 @@ def plan_blocks(length: int, block_sizes: tuple[int, ...]) -> list[int]:
     smallest, larger = block_sizes[0], block_sizes[1:]
     share = length / len(block_sizes)
 
-    # Every size but the smallest starts from the number of blocks nearest its
+    # Every size but the smallest has close to the number of blocks nearest its
     # share, and the smallest takes whatever residues are left. Trying up to
-    # (smallest - 1) blocks either side of each start lets those leftover
+    # (smallest - 1) blocks either side of the nearest lets those leftover
     # residues fall into any remainder modulo the smallest size, so the plan
-    # with none left over is found whenever there is one. A plan of only the
-    # smallest size always fits, should every other overshoot the length.
-    nearest = [round(share / size) for size in larger]
-    offsets = range(1 - smallest, smallest)
-    candidates = [
-        [count + offset for count, offset in zip(nearest, chosen)]
-        for chosen in itertools.product(offsets, repeat=len(larger))
-    ]
-    candidates.append([0] * len(larger))
+    # with none left over is found whenever there is one. At least one either
+    # side is tried, so that sizes that each round up can still fit together.
+    reach = max(1, smallest - 1)
 
-    best_counts: list[int] = []
-    best_key: tuple[int, float] | None = None
-    for larger_counts in candidates:
-        used = sum(count * size for count, size in zip(larger_counts, larger))
-        if min(larger_counts, default=0) < 0 or used > length:
-            continue
+    # For each number of residues the larger sizes can cover between them, the
+    # most even way to: how far each size is from its share, in all, and the
+    # number of blocks of each. Sizes are added one at a time, keeping only the
+    # best way to each number, so many sizes take little longer than a few.
+    most_even: dict[int, tuple[float, tuple[int, ...]]] = {0: (0.0, ())}
+    for size in larger:
+        nearest = round(share / size)
+        with_this_size: dict[int, tuple[float, tuple[int, ...]]] = {}
+        for used_before, (unevenness, counts) in most_even.items():
+            for count in range(max(0, nearest - reach), nearest + reach + 1):
+                used = used_before + count * size
+                way = (unevenness + abs(count * size - share), (*counts, count))
+                if used <= length and (used not in with_this_size or way < with_this_size[used]):
+                    with_this_size[used] = way
+        most_even = with_this_size
 
+    # fewest residues left over first, then the most even shares
+    plans = []
+    for used, (unevenness, counts) in most_even.items():
         smallest_count, leftover = divmod(length - used, smallest)
-        counts = [smallest_count, *larger_counts]
-        unevenness = sum(abs(count * size - share) for count, size in zip(counts, block_sizes))
-
-        # fewest residues left over first, then the most even shares
-        key = (leftover, unevenness)
-        if best_key is None or key < best_key:
-            best_key = key
-            best_counts = counts
+        plans.append((leftover, unevenness + abs(smallest_count * smallest - share), (smallest_count, *counts)))
+    leftover, _, best_counts = min(plans, key=lambda plan: (plan[0], plan[1], plan[2][1:]))
 
     plan = [size for size, count in reversed(list(zip(block_sizes, best_counts))) for _ in range(count)]
-    leftover = length - sum(plan)
     if leftover > 0:
         plan.append(leftover)
     return plan

@@ -82,7 +82,13 @@ once and scores them all:
 To score against a different background than the *S. cerevisiae* proteome, pass
 ``bg_freqs`` and lower ``alpha`` below 1: at ``alpha=1`` the *S. cerevisiae*
 background is used whatever ``bg_freqs`` says, so ``score_sequence`` raises
-rather than ignore it. PLAAC also runs from the command line on a FASTA file,
+rather than ignore it. ``fg_freqs`` replaces the frequencies of the prion-like
+state, and needs all 20 amino acids, each above 0; so does ``bg_freqs`` at
+``alpha=0``.
+
+``prd_regions`` holds the prion-like domains of at least ``core_length``
+residues, highest-scoring first; a shorter prion-like run is not a domain, but
+shows in ``viterbi_path``. PLAAC also runs from the command line on a FASTA file,
 as the original does::
 
    python -m sparrow.sequence_analysis.plaac.plaac -i my_sequences.fasta

@@ -338,16 +338,18 @@ def _draw_proteins(
         )
     residue_width_pt = axes_width_pt / longest
 
-    # 3. lay out each sequence track, whose height depends on the width of a residue
-    sequence_texts: dict[int, list[_RegionText]] = {}
+    # 3. lay out each sequence track, whose height depends on the width of a
+    # residue. Each layout is kept by the axes it is for, not by its track, since
+    # one track can be added to several proteins, each with its own sequence
+    sequence_texts: dict[Axes, list[_RegionText]] = {}
     heights_in: list[list[float]] = []
-    for protein in proteins:
+    for protein, protein_axes in zip(proteins, axes):
         protein_heights = []
-        for track in protein.tracks:
+        for track, ax in zip(protein.tracks, protein_axes):
             if isinstance(track, SequenceTrack):
                 texts, height_in = _lay_out_sequence(track, protein, residue_width_pt)
                 _warn_if_sequence_spills(track, texts)
-                sequence_texts[id(track)] = texts
+                sequence_texts[ax] = texts
                 protein_heights.append(height_in)
             else:
                 protein_heights.append(track.height_in)
@@ -359,7 +361,7 @@ def _draw_proteins(
     for protein, protein_axes in zip(proteins, axes):
         for track, ax in zip(protein.tracks, protein_axes):
             if isinstance(track, SequenceTrack):
-                _draw_sequence_text(ax, figure, track, sequence_texts[id(track)])
+                _draw_sequence_text(ax, figure, track, sequence_texts[ax])
             elif isinstance(track, GridTrack):
                 _draw_heatmap(ax, track, residue_width_pt)
         _draw_protein_name(figure, protein, protein_axes[0], font_size_pt)

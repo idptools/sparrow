@@ -200,6 +200,19 @@ def test_protein_nardini_vector_without_background_is_patterning_only():
     assert len(v) == 36
 
 
+@pytest.mark.parametrize("background", [None, "human"])
+@pytest.mark.parametrize("raw", [False, True])
+def test_changing_a_vector_does_not_change_the_next_one(background, raw):
+    p = Protein(HUMAN_IDR)
+    vector = p.nardini.vector(background=background, raw=raw)
+    expected = vector.to_numpy()
+
+    vector.values[:] = 99.0
+
+    assert np.array_equal(p.nardini.vector(background=background, raw=raw).values, expected)
+    assert np.array_equal(p.nardini.patterning(raw=raw).values, expected[:36])
+
+
 def test_protein_nardini_patterning_needs_no_background():
     p = Protein(HUMAN_IDR)
     pat = p.nardini.patterning(seed=1)

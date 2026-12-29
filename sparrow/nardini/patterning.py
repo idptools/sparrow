@@ -65,8 +65,12 @@ null methods, chosen with ``null_method``:
   as the reference implementation does. The z-score uses the *fitted* mean and
   variance rather than the sample moments.
 
-The raw values are the same either way, and the z-scores agree to about the Monte
-Carlo noise of the scrambles.
+The raw values are the same either way. For IDR-like sequences of 30 residues or more
+the z-scores agree to about the Monte Carlo noise of the scrambles. They can differ by
+much more for sequences of about 15 residues or fewer, and for ones made almost
+entirely of one or two residues, because there the statistic takes only a few distinct
+values and a gamma distribution describes them poorly. The analytical z-scores are the
+exact ones. See :ref:`nardini-null-methods`.
 
 Implementation note
 -------------------
@@ -96,6 +100,7 @@ from sparrow.nardini.groups import (
     DEFAULT_TYPESET,
     resolve_typeset,
     patterning_feature_names,
+    typeset_label,
 )
 from sparrow.properties import encoding
 from sparrow.properties._permutation import iwd_moments, window_moments
@@ -112,6 +117,8 @@ __all__ = [
     "NULL_METHODS",
     "resolve_backend",
     "resolve_null_method",
+    "check_blob_size",
+    "recorded_settings",
     "encode_types",
     "type_fractions",
     "patterning_values",
@@ -227,6 +234,55 @@ def resolve_backend(backend):
             f"Unknown patterning backend '{backend}'. Must be one of {sorted(PATTERNING_BACKENDS)}."
         )
     return key
+
+
+def check_blob_size(blob_size, backend):
+    """Check that a window size can be used, for a backend that has windows.
+
+    Parameters
+    ----------
+    blob_size : int
+        Sliding-window size, in residues.
+    backend : str
+        Canonical backend name. ``'iwd'`` has no window, so it accepts anything.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``backend`` is ``'nardini'`` and ``blob_size`` is below 2.
+    """
+    if backend == "nardini" and blob_size < 2:
+        raise SparrowException(f"blob_size must be >= 2 (got {blob_size})")
+
+
+def recorded_settings(backend, typeset, blob_size, min_fraction):
+    """The settings that decide what each patterning feature means, as plain values.
+
+    Kept on a :class:`~sparrow.nardini.vectors.NardiniResult` and on a
+    :class:`~sparrow.nardini.gin.GINReference`, so that vectors are only compared
+    with centroids that were built the same way.
+
+    Parameters
+    ----------
+    backend : str
+        Canonical backend name.
+    typeset : {'8', '9'} or dict
+        Residue grouping, see :func:`sparrow.nardini.groups.resolve_typeset`.
+    blob_size : int
+        Sliding-window size, in residues.
+    min_fraction : float
+        Abundance threshold for evaluating a feature.
+
+    Returns
+    -------
+    dict
+        ``'typeset'`` (a :func:`~sparrow.nardini.groups.typeset_label`),
+        ``'min_fraction'`` and, for a backend that has windows, ``'blob_size'``.
+    """
+    settings = {"typeset": typeset_label(typeset), "min_fraction": float(min_fraction)}
+    if backend == "nardini":
+        settings["blob_size"] = int(blob_size)
+    return settings
 
 
 #: Sliding-window ("blob") size used for the asymmetry calculations.
@@ -392,7 +448,7 @@ def _evaluated_mask(fractions, pair_index, min_fraction):
     return mask
 
 
-def _prepare_sequence(sequence, typeset, blob_size, min_fraction):
+def _prepare_sequence(sequence, typeset, blob_size, min_fraction, backend):
     """Validate a sequence and work out which of its features are evaluated.
 
     Everything here depends only on the sequence's composition, so it is shared
@@ -405,9 +461,11 @@ def _prepare_sequence(sequence, typeset, blob_size, min_fraction):
     typeset : {'8', '9'} or dict
         Residue grouping, see :func:`sparrow.nardini.groups.resolve_typeset`.
     blob_size : int
-        Sliding-window size.
+        Sliding-window size. Only checked for ``'nardini'``, as ``'iwd'`` has no window.
     min_fraction : float
         Abundance threshold a type's fraction must exceed to be evaluated.
+    backend : str
+        Canonical backend name.
 
     Returns
     -------
@@ -420,14 +478,16 @@ def _prepare_sequence(sequence, typeset, blob_size, min_fraction):
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``blob_size`` is below 2, the sequence is shorter than ``blob_size``,
-        or it contains a non-standard residue.
+        If the sequence is empty or contains a non-standard residue or, for the
+        ``'nardini'`` backend, if ``blob_size`` is below 2 or the sequence is shorter
+        than it.
     """
     groups = resolve_typeset(typeset)
 
-    if blob_size < 2:
-        raise SparrowException(f"blob_size must be >= 2 (got {blob_size})")
-    if len(sequence) < blob_size:
+    check_blob_size(blob_size, backend)
+    if len(sequence) == 0:
+        raise SparrowException("The sequence is empty; patterning cannot be computed.")
+    if backend == "nardini" and len(sequence) < blob_size:
         raise SparrowException(
             f"Sequence of length {len(sequence)} is shorter than blob_size {blob_size}; patterning cannot be computed."
         )
@@ -615,8 +675,8 @@ def patterning_values(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If the sequence is shorter than ``blob_size``, contains a non-standard
-        residue, or ``backend`` is unknown.
+        If the sequence is empty, contains a non-standard residue, or (for
+        ``'nardini'``) is shorter than ``blob_size``, or if ``backend`` is unknown.
 
     Examples
     --------
@@ -626,7 +686,9 @@ def patterning_values(
     36
     """
     backend = resolve_backend(backend)
-    groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
+    groups, labels, fractions, pairs, evaluated = _prepare_sequence(
+        sequence, typeset, blob_size, min_fraction, backend
+    )
 
     observed = _encode_arrangement(sequence, labels, backend)[None, :]
     return _score_arrangements(observed, groups, fractions, pairs, evaluated, backend, blob_size)[0]
@@ -853,7 +915,8 @@ def patterning_zscores(
     ------
     sparrow.sparrow_exceptions.SparrowException
         If the null options conflict (see :func:`resolve_null_method`), or the
-        sequence is too short or contains non-standard residues.
+        sequence is empty, contains non-standard residues, or (for ``'nardini'``) is
+        shorter than ``blob_size``.
 
     Examples
     --------
@@ -865,7 +928,9 @@ def patterning_zscores(
     backend = resolve_backend(backend)
     null_method = resolve_null_method(null_method, num_scrambles)
 
-    groups, labels, fractions, pairs, evaluated = _prepare_sequence(sequence, typeset, blob_size, min_fraction)
+    groups, labels, fractions, pairs, evaluated = _prepare_sequence(
+        sequence, typeset, blob_size, min_fraction, backend
+    )
     n_features = len(pairs)
 
     arrangement = _encode_arrangement(sequence, labels, backend)
@@ -892,7 +957,8 @@ def patterning_zscores(
             marked = np.array(
                 [counts[i] if i == j else counts[i] + counts[j] for i, j in (pairs[f] for f in active)], dtype=int
             )
-            null_mean[active], null_var[active] = iwd_moments(length, marked)
+            # a lone residue has no pairs, so its IWD is 0 and cannot vary
+            null_mean[active], null_var[active] = iwd_moments(length, marked) if length > 1 else (0.0, 0.0)
         else:
             for feature in active:
                 i, j = pairs[feature]

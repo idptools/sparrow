@@ -54,10 +54,12 @@ Each network's prediction is what its predictor makes for one sequence. The
      - ``Protein.predictor`` method
    * - ``"rg"``, ``"scaled_rg"``
      - The radius of gyration, in Angstroms
-     - ``radius_of_gyration()``
+     - ``radius_of_gyration()``, which uses ``"scaled_rg"`` by default and
+       ``"rg"`` with ``use_scaled=False``
    * - ``"re"``, ``"scaled_re"``
      - The end-to-end distance, in Angstroms
-     - ``end_to_end_distance()``
+     - ``end_to_end_distance()``, which uses ``"scaled_re"`` by default and
+       ``"re"`` with ``use_scaled=False``
    * - ``"asphericity"``, ``"prefactor"``, ``"scaling_exponent"``
      - One value
      - ``asphericity()``, ``prefactor()``, ``scaling_exponent()``
@@ -79,8 +81,9 @@ Each network's prediction is what its predictor makes for one sequence. The
      - ``nuclear_export_signal()``, ``nuclear_import_signal()``,
        ``transactivation_domains()``
    * - ``"pscore"``
-     - The phase-separation propensity of each residue, on its native 0-6 scale
-     - ``pscore()``, which rescales it to 0-1 by default
+     - The phase-separation propensity of each residue, which can be negative
+     - ``pscore()``, which divides it by 6 and clips it to 0-1 by default, so a
+       negative value becomes 0
    * - ``"ser_phosphorylation"``, ``"thr_phosphorylation"``,
        ``"tyr_phosphorylation"``
      - The probability that each residue is phosphorylated
@@ -88,6 +91,14 @@ Each network's prediction is what its predictor makes for one sequence. The
    * - ``"plddt2"``
      - The pLDDT AlphaFold2 would give each residue, 0-100
      - ``pLDDT2()``
+
+For sequences of 35 residues or more, ``"rg"`` and ``"re"`` run the networks
+trained on Rg and Re themselves, while ``radius_of_gyration()`` and
+``end_to_end_distance()`` use the scaled networks at every length unless told
+otherwise. The two typically differ by a few percent: over 219 disordered
+regions of 35 to 600 residues from yeast proteins, by 2% in the median and by up
+to 14% for Rg and 21% for Re. To get in a batch what those methods return by
+default, ask for ``"scaled_rg"`` and ``"scaled_re"``.
 
 How exact the predictions are
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -113,7 +124,9 @@ Inputs and outputs
 * **Input** -- a ``dict`` (keys preserved in the output) or a ``list`` (mapped to
   0-based integer keys ``0..n-1``). Values may be sequence strings or
   :class:`sparrow.protein.Protein` objects, but they must be all one or all the
-  other -- a mixture raises a ``SparrowException``.
+  other -- a mixture raises a ``SparrowException``. So does an empty sequence or
+  one with a non-standard residue, with an error that names the keys at fault,
+  and nothing is run.
 * **Output (default)** -- a ``dict`` mapping each input key to
   ``[sequence, prediction]``.
 * **Output (``return_seq2prediction=True``)** -- a ``dict`` mapping each unique

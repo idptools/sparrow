@@ -31,7 +31,7 @@ from sparrow.nardini import (
     patterning_values,
     patterning_zscores,
 )
-from sparrow.nardini.groups import TYPES_8, TYPES_9, resolve_typeset, type_names
+from sparrow.nardini.groups import TYPES_8, TYPES_9, resolve_typeset, type_names, typeset_label
 from sparrow.sparrow_exceptions import (
     BackgroundQualityWarning,
     SparrowException,
@@ -127,6 +127,13 @@ def test_typesets_are_exact_partitions():
         residues = [r for group in typeset.values() for r in group]
         assert sorted(residues) == sorted(VALID_AMINO_ACIDS)
         assert len(residues) == len(set(residues))
+
+
+def test_typeset_label_tells_groupings_apart():
+    assert typeset_label("8") == typeset_label(TYPES_8) == "8"
+    assert typeset_label({name: residues[::-1] for name, residues in TYPES_9.items()}) == "9"
+    # the order of the types is the order of the features, so it counts
+    assert typeset_label(dict(sorted(TYPES_8.items()))).startswith("ala=A aro=FWY")
 
 
 def test_type_names_and_feature_counts():
@@ -563,6 +570,26 @@ def test_backend_does_not_affect_composition_block(idr_set):
     assert not np.array_equal(a.patterning_zscores, b.patterning_zscores)
 
 
+@pytest.mark.parametrize("blob_size", [1, 5, 1000])
+@pytest.mark.parametrize("null_method", ["analytical", "scramble"])
+def test_iwd_backend_does_not_enforce_a_window(blob_size, null_method):
+    """It has no window, so neither the window nor the length can be too small."""
+    options = {"backend": "iwd", "null_method": null_method, "seed": 1}
+    expected = patterning_zscores("EGEK", **options)
+    assert np.array_equal(patterning_zscores("EGEK", blob_size=blob_size, **options), expected)
+    assert np.any(expected != 0)
+
+    # one or two residues have nothing to vary
+    assert np.all(patterning_zscores("E", blob_size=blob_size, **options) == 0)
+    assert np.all(patterning_zscores("EK", blob_size=blob_size, **options) == 0)
+
+
+@pytest.mark.parametrize("backend", ["nardini", "iwd"])
+def test_empty_sequence_is_refused(backend):
+    with pytest.raises(SparrowException, match="empty"):
+        patterning_zscores("", backend=backend)
+
+
 # =====================================================================
 # composition
 # =====================================================================
@@ -748,6 +775,21 @@ def test_background_skips_nonstandard_sequences():
     assert background.metadata["num_sequences_skipped"] == 2
 
 
+def test_background_from_fasta_skips_nonstandard_sequences_like_a_dict(tmp_path, idr_set):
+    sequences = dict(idr_set, bad="ACDEXXXKLM")
+    path = tmp_path / "with_x.fasta"
+    path.write_text("".join(f">{name}\n{sequence}\n" for name, sequence in sequences.items()))
+
+    from_fasta = build_background(str(path))
+    from_dict = build_background(sequences)
+    assert np.array_equal(from_fasta.mean, from_dict.mean)
+    assert from_fasta.metadata["num_sequences_skipped"] == from_dict.metadata["num_sequences_skipped"] == 1
+
+    # the caller's own choice still wins
+    with pytest.raises(Exception, match="invalid amino acid"):
+        build_background(str(path), invalid_sequence_action="fail")
+
+
 def test_background_min_length_filter(idr_set):
     background = build_background(idr_set, min_length=100)
     expected = sum(1 for s in idr_set.values() if len(s) >= 100)
@@ -811,6 +853,22 @@ def test_background_zscores_zero_variance_features_are_zero():
     z = background.zscores(composition_values("QQQQNNNNSSSSGGGGP"))
     assert np.all(np.isfinite(z))
     assert np.all(z == 0)
+
+
+def test_background_treats_rounding_error_as_no_variation():
+    """Repeats of one unit have one composition, but its sums round differently.
+
+    Their hydrophobicity had a standard deviation of 3e-16, and one substitution then
+    scored a z of 8e14.
+    """
+    background = build_background(["GSGSNQGSPT" * repeats for repeats in range(3, 63)])
+    index = background.feature_names.index("Hydrophobicity")
+    assert 0 < background.std[index] < 1e-12, "the example should show rounding error"
+
+    z = background.zscores(composition_values("GSGSNQGSPA" * 3))
+    assert z[index] == 0.0
+    assert np.abs(z).max() < 100
+    assert background.metadata["num_degenerate_features"] > np.count_nonzero(background.std == 0)
 
 
 def test_background_zscores_width_mismatch_raises(idr_set):

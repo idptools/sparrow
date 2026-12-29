@@ -47,13 +47,35 @@ def softmax(v):
     return (np.e**v) / np.sum(np.e**v)
 
 
+def check_class_options(threshold, minlen):
+    """Check the options :func:`classes_from_probability` takes.
+
+    Kept apart from it so that they can be checked before the network is run.
+
+    Parameters
+    ----------
+    threshold, minlen
+        As for :func:`classes_from_probability`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``threshold`` is not between 0 and 1, or ``minlen`` is below 1.
+    """
+    if threshold < 0 or threshold > 1:
+        raise SparrowException("Threshold must be between 0 and 1")
+    if minlen < 1:
+        raise SparrowException("Minlen must be 1 or greater")
+
+
 def classes_from_probability(probability, threshold=0.5, minlen=5):
     """Binary per-residue classes from the probability of one DSSP class.
 
     A residue whose probability is above ``threshold`` is in the class, but
-    only within a contiguous run of such residues longer than ``minlen``;
-    shorter runs are set to 0. The DSSP predictors classify helix, extended and
-    coil this way, from probabilities predicted for one sequence or a batch.
+    only within a contiguous run of at least ``minlen`` such residues: a run of
+    exactly ``minlen`` residues counts, and a shorter one is set to 0. The DSSP
+    predictors classify helix, extended and coil this way, from probabilities
+    predicted for one sequence or a batch.
 
     Parameters
     ----------
@@ -62,7 +84,8 @@ def classes_from_probability(probability, threshold=0.5, minlen=5):
     threshold : float, optional
         The probability a residue must exceed, between 0 and 1. Default 0.5.
     minlen : int, optional
-        A run must be longer than this to count, at least 1. Default 5.
+        The shortest run that counts, at least 1. With 1, no run is dropped.
+        Default 5.
 
     Returns
     -------
@@ -74,10 +97,7 @@ def classes_from_probability(probability, threshold=0.5, minlen=5):
     sparrow.sparrow_exceptions.SparrowException
         If ``threshold`` is not between 0 and 1, or ``minlen`` is below 1.
     """
-    if threshold < 0 or threshold > 1:
-        raise SparrowException("Threshold must be between 0 and 1")
-    if minlen < 1:
-        raise SparrowException("Minlen must be 1 or greater")
+    check_class_options(threshold, minlen)
 
     binary_helicity = [1 if x > threshold else 0 for x in probability]
 
@@ -100,7 +120,7 @@ def classes_from_probability(probability, threshold=0.5, minlen=5):
 
             # if breaking the region
             else:
-                if counter > minlen:
+                if counter >= minlen:
                     return_list.extend([1] * counter)
                 else:
                     return_list.extend([0] * counter)
@@ -120,7 +140,7 @@ def classes_from_probability(probability, threshold=0.5, minlen=5):
             else:
                 return_list.append(0)
     if inside:
-        if counter > minlen:
+        if counter >= minlen:
             return_list.extend([1] * counter)
         else:
             return_list.extend([0] * counter)
@@ -145,7 +165,8 @@ class DSSPPredictor(BaseNetworkPredictor):
     def predict_dssp(self, seq):
         """
         Prediction function. seq should be a valid amino acid sequence. Returns an
-        np.ndarray where each element is the most likely class at that residue position.
+        np.ndarray where each element is the number of the most likely class at that
+        residue position: 0 is helix, 1 is extended and 2 is coil.
 
         Parameters
         ------------
@@ -156,7 +177,7 @@ class DSSPPredictor(BaseNetworkPredictor):
         ----------
         np.ndarray
             Returns a 1D np.ndarray the length of the sequence where each position
-            is the transient helicity at that position.
+            is a class number: 0 (helix), 1 (extended) or 2 (coil).
 
         """
 
@@ -223,6 +244,10 @@ class DSSPPredictor(BaseNetworkPredictor):
         threshold : float
             Threshold for helicity
 
+        minlen : int
+            The shortest region that counts: a run of exactly this many
+            residues counts, and a shorter one is set to 0.
+
         Returns
         -------------
         np.ndarray
@@ -256,6 +281,10 @@ class DSSPPredictor(BaseNetworkPredictor):
         threshold : float
             Threshold for beta/extended propensity
 
+        minlen : int
+            The shortest region that counts: a run of exactly this many
+            residues counts, and a shorter one is set to 0.
+
         Returns
         -------------
         np.ndarray
@@ -288,6 +317,10 @@ class DSSPPredictor(BaseNetworkPredictor):
 
         threshold : float
             Threshold for coil propensity
+
+        minlen : int
+            The shortest region that counts: a run of exactly this many
+            residues counts, and a shorter one is set to 0.
 
         Returns
         -------------

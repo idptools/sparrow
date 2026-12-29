@@ -148,7 +148,9 @@ By default every S, T and Y is a candidate site. ``mode="predict"`` uses the
 sites sparrow's phosphorylation predictors call, and ``mode="custom"`` takes a
 list of 0-indexed positions. A sequence with ``n`` sites has ``2**n`` isoforms,
 so for long sequences restrict the sites, or cap how many may be phosphorylated
-at once with ``phospho_rate``.
+at once with ``phospho_rate``. sparrow works out how much memory the isoforms would
+need before it makes any, and refuses a request for more than ``max_memory_GB``, 2 GB
+unless you raise it. That is about 22 sites in a sequence of 100 residues.
 
 Reference
 ---------

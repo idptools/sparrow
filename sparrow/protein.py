@@ -448,14 +448,17 @@ class Protein:
         Mean hydrophobicity of the sequence on the Kyte-Doolittle scale.
 
         Returns the sequence-averaged per-residue hydrophobicity (the mean over
-        all residues). Calculated on first access and cached. For a per-residue
+        all residues). The scale (:data:`sparrow.data.amino_acids.AA_hydro_KD`)
+        is shifted by +4.5 from the published one, so it runs from 0 (Arg) to 9
+        (Ile) rather than from -4.5 to 4.5.
+        Calculated on first access and cached. For a per-residue
         hydrophobicity track, use :meth:`linear_sequence_profile` with
         ``mode='hydrophobicity'``.
 
         Returns
         -------
         float
-            Mean per-residue Kyte-Doolittle hydrophobicity.
+            Mean per-residue Kyte-Doolittle hydrophobicity, between 0 and 9.
         """
         if "hydrophobicity" not in self.__results:
             self.__results["hydrophobicity"] = float(composition.hydrophobicity(self.__counts())[0])
@@ -516,12 +519,18 @@ class Protein:
         Estimated isoelectric point (pI) of the sequence.
 
         Found by bisecting on pH until the mean charge of the titratable side
-        chains reaches zero, using the side-chain pKa values in
-        :data:`sparrow.data.amino_acids.AA_PKA` (EMBOSS's, except lysine at 10.0
-        rather than 10.8). Termini are
-        not included, matching localCIDER's ``get_isoelectric_point()``. A sequence
-        with no titratable residues returns 7.0. Calculated on first access and
-        cached.
+        chains is within 0.02 of zero
+        (:data:`sparrow.properties.charge.PI_THRESHOLD`), using the side-chain
+        pKa values in :data:`sparrow.data.amino_acids.AA_PKA` (EMBOSS's, except
+        lysine at 10.0 rather than 10.8). Termini are not included. Both the
+        tolerance and the pKa values match localCIDER's
+        ``get_isoelectric_point()``. A sequence with no titratable residues
+        returns 7.0. Calculated on first access and cached.
+
+        The charge of a sequence with nearly equal numbers of acids and bases
+        changes little with pH around neutral, so there the tolerance can leave
+        the estimate a pH unit or more from where the charge is exactly zero: 26
+        Lys and 25 Glu give 7.0, where the exact value is 8.6.
 
         Returns
         -------
@@ -625,7 +634,7 @@ class Protein:
         Parameters
         ----------
         pH : float, optional
-            pH at which to evaluate the charge. Default 7.4.
+            pH at which to evaluate the charge, a single number. Default 7.4.
         normalize : bool, optional
             If True (default) divide by the number of titratable residues, giving
             a mean charge per titratable group. If False, return the summed charge.
@@ -635,9 +644,15 @@ class Protein:
         float
             The (mean) net charge. 0.0 if there are no titratable residues.
 
+        Raises
+        ------
+        sparrow.sparrow_exceptions.SparrowException
+            If ``pH`` is not a single number. For the charge at several pHs, call
+            this once for each.
+
         See Also
         --------
-        isoelectric_point : The pH at which this reaches zero.
+        isoelectric_point : The pH at which this is within 0.02 of zero.
         NCPR : Net charge per residue from formal charges.
         """
         key = utilities.cache_key("charge_at_pH", pH, normalize)
@@ -677,13 +692,19 @@ class Protein:
         ----------
         residue_selector : list
             A list of one or more residue types (amino acid codes) to query
-            in the sequence.
+            in the sequence, in either case. Anything that is not one of the 20
+            standard amino acids is ignored.
 
         Returns
         -------
         float
             The sum of fractions for all specified residue types. Returns 0.0
             if none of the specified residues are found in the sequence.
+
+        Raises
+        ------
+        sparrow.sparrow_exceptions.SparrowException
+            If the sequence contains a non-standard residue.
 
         Examples
         --------
@@ -693,11 +714,10 @@ class Protein:
         0.0
         """
 
-        # residues that are not standard amino acids are ignored rather than
-        # rejected, as this method has always done
-        residues = [residue for residue in residue_selector if residue in encoding.RESIDUES]
-        if not residues:
-            return 0.0
+        # upper-cased to match the sequence; residues that are not standard amino
+        # acids are ignored rather than rejected, as this method has always done
+        selected = [residue.upper() for residue in residue_selector]
+        residues = [residue for residue in selected if residue in encoding.RESIDUES]
 
         key = utilities.cache_key("compute_residue_fractions", residues)
         if key not in self.__results:
@@ -998,7 +1018,7 @@ class Protein:
 
     # .................................................................
     #
-    def compute_iwd_charged_weighted(self, charge=None):
+    def compute_iwd_charged_weighted(self, charge):
         """
         Charge-weighted inverse weighted distance (IWD) for one charge sign.
 
@@ -1042,15 +1062,21 @@ class Protein:
         """
         Charge-weighted bivariate inverse weighted distance (IWD).
 
-        Quantifies the spatial inter-mixing of positive and negative residues
-        in the sequence, with each pair's contribution weighted by the
+        Quantifies how close together blocks of opposite charge lie. The
         difference in local net charge per residue (NCPR, computed over a window
-        of 8 with extended ends).
+        of 8 with extended ends) between the two residues of each
+        positive/negative pair is divided by their separation, and the sum over
+        every pair is divided by the number of negative residues. A residue whose
+        local NCPR does not have its own sign counts as 0 in the difference.
+
+        High values mean blocks of opposite charge lying close together. The
+        value is near 0 when the charges are well mixed, because the local net
+        charge then cancels.
 
         Returns
         -------
         float
-            A non-negative clustering value.
+            A non-negative value; 0.0 if the sequence lacks either charge.
         """
 
         if "compute_bivariate_iwd_charged_weighted" not in self.__results:
@@ -1062,7 +1088,9 @@ class Protein:
 
     ## .................................................................
     ##
-    def generate_phosphoisoforms(self, mode="all", phospho_rate=1, phosphosites=None):
+    def generate_phosphoisoforms(
+        self, mode="all", phospho_rate=1, phosphosites=None, max_memory_GB=phospho_isoforms.DEFAULT_MAX_MEMORY_GB
+    ):
         """
         Generate possible phosphoisoform sequences for the protein.
 
@@ -1091,12 +1119,20 @@ class Protein:
             Custom list of phosphosite indices, used only when ``mode='custom'``.
             Default is None.
 
+        max_memory_GB : float, optional
+            The most memory the isoforms may need, in GB. The number of isoforms
+            doubles with each phosphosite, so this is worked out before any are
+            made, and a request for more is refused. In :func:`sparrow.batch` the
+            limit is on the whole batch together. Default is 2, which is every
+            combination of 22 sites for a sequence of 100 residues.
+
         Returns
         -------
         list
             List of phosphoisoform sequences for the selected mode, with
             phosphorylated residues replaced by ``'E'``.
         """
+        # the memory limit does not change the isoforms, so it is not part of the key
         key = utilities.cache_key("generate_phosphoisoforms", mode, phospho_rate, phosphosites)
         if key not in self.__results:
             self.__results[key] = phospho_isoforms.phosphoisoforms(
@@ -1104,6 +1140,7 @@ class Protein:
                 mode=mode,
                 phospho_rate=phospho_rate,
                 phosphosites=phosphosites,
+                max_memory_GB=max_memory_GB,
             )
 
         return utilities.copy_of(self.__results[key])
@@ -1128,9 +1165,10 @@ class Protein:
             * ``'proline'`` : Fraction of proline residues
             * ``'positive'`` : Fraction of positive residues
             * ``'negative'`` : Fraction of negative residues
-            * ``'hydrophobicity'`` : Linear hydrophobicity (Kyte-Doolittle)
+            * ``'hydrophobicity'`` : Linear hydrophobicity (Kyte-Doolittle, shifted by +4.5 to run from 0 to 9)
             * ``'seg-complexity'`` : Linear complexity
-            * ``'kappa'`` : Linear charge patterning
+            * ``'kappa'`` : Linear charge patterning. A window with no positive or no negative residue
+              has no kappa and is given as -1, as is every window if ``window_size`` is below 6.
 
         window_size : int
             Number of residues over which local sequence properties are calculated. A window stepsize of 1
@@ -1146,12 +1184,19 @@ class Protein:
         smooth : int or None
             Selector which allows you to smooth the data over a windowsize. Note window
             must be an odd number (applies a savgol_filter with a 3rd order polynomial
-            which requires an odd number).
+            which requires an odd number). A ``'kappa'`` profile with any undefined (-1)
+            window cannot be smoothed.
 
         Returns
         -------
         numpy.ndarray
             Per-position track values corresponding to the requested mode.
+
+        Raises
+        ------
+        sparrow.sparrow_exceptions.SparrowException
+            If an argument is not valid, the sequence is shorter than ``window_size``,
+            or ``smooth`` is given for a ``'kappa'`` profile with undefined windows.
         """
 
         utilities.validate_keyword_option(mode, list(_LINEAR_PROFILE_MODES), "mode")
@@ -1161,12 +1206,10 @@ class Protein:
         # linear_composition_profile / linear_property_profile
         utilities.validate_keyword_option(end_mode, list(profiles.END_MODES), "end_mode")
 
-        if smooth is not None:
-            name = "%s-%i-%s-%i" % (mode, window_size, end_mode, smooth)
-        else:
-            name = "%s-%i-%s" % (mode, window_size, end_mode)
+        # checked before the cache is read, where 8.0 and 8 are the same key
+        profiles._check_arguments(window_size, end_mode, smooth)
 
-        key = ("linear_sequence_profile", name)
+        key = utilities.cache_key("linear_sequence_profile", mode, window_size, end_mode, smooth)
         if key not in self.__results:
             self.__results[key] = profiles.window_profile(
                 self.__encoded_sequence(),
@@ -1189,7 +1232,8 @@ class Protein:
         ------------
 
         composition_list : list
-            List where each element should be a valid amino acid
+            List where each element should be a valid amino acid, in either case.
+            Anything that is not one of the 20 standard amino acids is ignored.
 
         window_size : int
             Number of residues over which local sequence properties are calculated. A window stepsize of 1
@@ -1218,9 +1262,10 @@ class Protein:
 
         utilities.validate_keyword_option(end_mode, list(profiles.END_MODES), "end_mode")
 
-        # we sort the composition list to unify how it is saved for memoization
+        # we upper-case the composition list to match the sequence, and sort it to
+        # unify how it is saved for memoization
         try:
-            composition_list = list(set(composition_list))
+            composition_list = list({residue.upper() for residue in composition_list})
             composition_list.sort()
 
         except AttributeError:
@@ -1228,14 +1273,10 @@ class Protein:
                 "Unable to sort composition_list (%s) - this should be a list" % (str(composition_list))
             )
 
-        name = (
-            "-".join(composition_list)
-            + "-window_size=%i" % (window_size)
-            + "-end_mode=%s" % (end_mode)
-            + "smooth=%s" % (smooth)
-        )
+        # checked before the cache is read, where 8.0 and 8 are the same key
+        profiles._check_arguments(window_size, end_mode, smooth)
 
-        key = ("linear_composition_profile", name)
+        key = utilities.cache_key("linear_composition_profile", composition_list, window_size, end_mode, smooth)
         if key not in self.__results:
             # residues that are not standard amino acids are ignored rather than
             # rejected, as compute_residue_fractions does
@@ -1325,16 +1366,12 @@ class Protein:
                 "cannot build a profile for this sequence." % (metadata["identifier"], metadata["accession"], missing)
             )
 
+        # checked before the cache is read, where 8.0 and 8 are the same key
+        profiles._check_arguments(window_size, end_mode, smooth)
+
         # memoize using the canonical identifier so equivalent modes (slug or
         # accession) share a cache entry
-        name = "property:%s-window_size=%i-end_mode=%s-smooth=%s" % (
-            metadata["identifier"],
-            window_size,
-            end_mode,
-            smooth,
-        )
-
-        key = ("linear_property_profile", name)
+        key = utilities.cache_key("linear_property_profile", metadata["identifier"], window_size, end_mode, smooth)
         if key not in self.__results:
             self.__results[key] = profiles.scale_profile(
                 self.__encoded_sequence(),
@@ -1533,7 +1570,8 @@ class Protein:
                 silently ignored.
 
             core_length : int, default 60
-                Minimum contiguous prion-like domain length.
+                Minimum contiguous prion-like domain length. A shorter
+                prion-like run is not returned.
 
             window_fi : int, default 41
                 Window size for FoldIndex disorder smoothing.
@@ -1549,7 +1587,8 @@ class Protein:
                 amino acid codes (e.g. ``"A"``, ``"N"``, ``"Q"``), values are
                 the corresponding frequencies.  Only the 20 standard residues
                 (``A C D E F G H I K L M N P Q R S T V W Y``) should be
-                provided; any missing residues default to 0.0.
+                provided. A missing residue counts as 0.0, which is allowed only
+                with ``alpha`` above 0.
 
                 Example::
 
@@ -1559,8 +1598,9 @@ class Protein:
 
             fg_freqs : dict[str, float], optional
                 Foreground (prion-like) amino-acid frequency dictionary, same
-                format as *bg_freqs*.  Defaults to the Alberti et al. 28-domain
-                S. cerevisiae prion frequencies when ``None``.
+                format as *bg_freqs*, but all 20 residues are needed, each above
+                0. Defaults to the Alberti et al. 28-domain S. cerevisiae prion
+                frequencies when ``None``.
 
         Returns
         -------
@@ -1575,11 +1615,15 @@ class Protein:
         ValueError
             If the sequence is empty, or if ``bg_freqs`` is supplied while
             ``alpha`` is left at its default of 1.0 (see ``alpha`` above).
+        sparrow.sparrow_exceptions.SparrowException
+            If ``alpha`` is outside 0 to 1, a length or window is not a whole
+            number from 1, or the frequencies cannot be used to score every
+            residue.
 
         Examples
         --------
-        >>> p.plaac_prion_like_domains(core_length=60)  # doctest: +SKIP
-        [['QQQQQQQQQQ', 5, 15]]
+        >>> [[start, end] for _, start, end in Protein("MFKSGNQNN" * 20).plaac_prion_like_domains()]
+        [[0, 180]]
 
         >>> # a custom background requires alpha < 1.0
         >>> p.plaac_prion_like_domains(alpha=0.0, bg_freqs=my_freqs)  # doctest: +SKIP
@@ -1617,9 +1661,9 @@ class Protein:
         -------------
 
         blocksize : int
-            Defines how big blocks of residues are. Blocks are equal to blocksize or the newline parameter, whicever is smaller.
-            Default=10. If set to -1 uses length of the sequence (i.e. no spaces
-            are inserted).
+            Defines how big blocks of residues are. Default=10. If set to -1 uses length of the sequence (i.e. no spaces
+            are inserted). A line always holds at least one block, so a newline smaller than blocksize gives lines of
+            blocksize residues.
 
         newline : int
             Defines how many residues are shown before a newline is printed. Default is 50. If set to -1 uses the length of

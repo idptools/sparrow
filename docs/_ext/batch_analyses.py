@@ -385,6 +385,13 @@ def _computed(name: str, accessor: str | None, attribute: str, is_property: bool
         )
         return sentence, "yes"
 
+    if name == "generate_phosphoisoforms":
+        sentence = (
+            "One protein at a time, by the method itself. With ``mode='predict'``, the three phosphorylation "
+            "predictions it reads are made for the whole batch first."
+        )
+        return sentence, "no"
+
     return "One protein at a time, by the method itself.", "no"
 
 

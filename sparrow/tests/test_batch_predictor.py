@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+from sparrow import Protein
 from sparrow.predictors import NETWORK_PREDICTORS, load_network_predictor
 from sparrow.predictors.batch_predictor import batch_predict, predict_many, prepare_model, run_network
 from sparrow.sparrow_exceptions import SparrowException
@@ -120,3 +121,80 @@ def test_prepare_model_loads_any_network_onto_the_device():
     device, model = prepare_model("dssp", None, 0)
     assert isinstance(device, torch.device)
     assert type(model).__name__ == "BRNN_MtM"
+
+
+@pytest.mark.parametrize("network", ["rg", "re", "scaled_rg", "asphericity", "dssp"])
+@pytest.mark.parametrize("protein_is_short", [True, False])
+def test_proteins_and_strings_cannot_be_mixed_whatever_their_lengths(network, protein_is_short):
+    # for rg and re, the sequences shorter than 35 residues are predicted by themselves
+    short, long = SEQUENCES[0], SEQUENCES[2]
+    mixture = [Protein(short), long] if protein_is_short else [short, Protein(long)]
+    with pytest.raises(SparrowException, match="Invalid input"):
+        batch_predict(mixture, network=network, show_progress_bar=False)
+
+
+@pytest.fixture
+def no_network_runs(monkeypatch):
+    """Make running any PARROT 1 network, alone or in a batch, an error."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a network was run")
+
+    monkeypatch.setattr("sparrow.predictors.base.run_network", refuse)
+
+
+@pytest.mark.parametrize("network", ["rg", "re", "scaled_rg", "dssp"])
+@pytest.mark.parametrize("as_proteins", [True, False])
+def test_batch_predict_names_every_sequence_it_cannot_read_before_running_any(network, as_proteins, no_network_runs):
+    # the faulty sequences are on both sides of the 35-residue threshold of rg and re
+    sequences = {"good": SEQUENCES[0], "empty": "", "gapped": "ACD-EFG", "unknown": SEQUENCES[2] + "XB"}
+    if as_proteins:
+        sequences = {key: Protein(sequence) for key, sequence in sequences.items()}
+
+    with pytest.raises(SparrowException) as error:
+        batch_predict(sequences, network=network, show_progress_bar=False)
+    message = str(error.value)
+    assert "3 of 4 sequences" in message
+    assert "'empty' is empty" in message
+    assert "'gapped' has non-standard residues ['-']" in message
+    assert "'unknown' has non-standard residues ['B', 'X']" in message
+    assert "'good'" not in message
+    # PARROT raises a ValueError for a non-standard residue, so code may catch one
+    assert isinstance(error.value, ValueError)
+
+
+def test_predict_many_names_a_sequence_it_cannot_read_by_its_position(no_network_runs):
+    with pytest.raises(SparrowException, match="sequence 1 is empty"):
+        predict_many("dssp", [SEQUENCES[0], "", SEQUENCES[1]])
+
+
+def test_an_error_describes_only_the_first_of_many_faulty_sequences(no_network_runs):
+    with pytest.raises(SparrowException, match="sequence 9 is empty; and 15 more$"):
+        predict_many("dssp", [""] * 25)
+
+
+def test_lower_case_sequences_are_predicted():
+    assert_close(predict_many("rg", [SEQUENCES[2].lower()])[0], predict_many("rg", [SEQUENCES[2]])[0], "rg")
+
+
+def test_a_residue_the_network_does_not_read_is_not_checked():
+    # only the first 168 residues are read for a mitochondrial-targeting sequence
+    sequence = SEQUENCES[3][:168] + "X"
+    assert len(batch_predict([sequence], network="mitochondrial_targeting", show_progress_bar=False)[0][1]) == 169
+
+
+@pytest.mark.parametrize("network", EVERY_NETWORK)
+def test_an_empty_sequence_alone_is_refused_by_every_network(network):
+    with pytest.raises(SparrowException, match="is empty"):
+        load_network_predictor(network).predict("")
+    with pytest.raises(SparrowException, match="is empty"):
+        Protein("").predictor._prediction(network)
+
+
+def test_a_repeated_sequence_gets_its_own_prediction():
+    first, second = batch_predict([SEQUENCES[2]] * 2, network="dssp", show_progress_bar=False).values()
+    assert np.array_equal(first[1], second[1])
+
+    unchanged = second[1].copy()
+    first[1][:] = 0
+    assert np.array_equal(second[1], unchanged)

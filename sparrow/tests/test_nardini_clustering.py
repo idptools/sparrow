@@ -370,6 +370,29 @@ def test_comparison_rejects_different_backends(planted):
         compare_gin_references(reference, other)
 
 
+def test_comparison_rejects_different_settings(diverse):
+    """The centroids of 9-residue windows are not comparable to the human ones."""
+    wider = nardini_vectors(
+        dict(zip(diverse.names, diverse.sequences)),
+        background=load_reference_background("human"),
+        blob_size=9,
+    )
+    reference = build_gin_reference(wider, k=3, seed=0)
+
+    with pytest.raises(SparrowException, match="blob_size=9 against ones built with blob_size=5"):
+        compare_gin_references(reference)
+
+
+def test_comparison_with_more_clusters_than_the_other_pairs_what_it_can(planted):
+    result, _ = planted
+    larger = build_gin_reference(result, k=4, seed=0)
+    smaller = build_gin_reference(result, k=3, seed=0)
+
+    report = compare_gin_references(larger, smaller)
+    assert len(report["pairs"]) == 3
+    assert report["unmatched"] == 1
+
+
 # =====================================================================
 # persistence
 # =====================================================================
@@ -389,6 +412,26 @@ def test_reference_save_load_roundtrip(tmp_path, planted):
     assert reference.metadata == loaded.metadata
     assert reference.backend == loaded.backend
     assert reference.feature_names == loaded.feature_names
+    assert loaded.settings == result.settings == {"typeset": "8", "min_fraction": 0.1, "blob_size": 5}
+
+
+def test_reference_from_an_array_records_no_settings(tmp_path, planted):
+    result, _ = planted
+    reference = build_gin_reference(result.zscores, k=4, seed=0, feature_names=result.feature_names)
+    assert reference.settings is None
+    assert GINReference.load(reference.save(tmp_path / "array")).settings is None
+
+
+def test_reference_saved_before_settings_were_recorded_still_loads(tmp_path, planted):
+    result, _ = planted
+    path = build_gin_reference(result, k=4, seed=0).save(tmp_path / "mine")
+    with np.load(path) as archive:
+        older = {key: archive[key] for key in archive.files if key != "settings_json"}
+    np.savez(tmp_path / "older.npz", **older)
+
+    loaded = GINReference.load(tmp_path / "older.npz")
+    assert loaded.settings is None
+    assert len(assign_gin_clusters(result, reference=loaded)) == len(result)
 
 
 @pytest.mark.parametrize(

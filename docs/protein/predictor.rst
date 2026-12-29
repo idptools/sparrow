@@ -94,7 +94,7 @@ Modification, localization and phase behavior
    p.predictor.transactivation_domains()    # ... of a transactivation domain
    p.predictor.transmembrane_regions()      # 1 for each transmembrane residue
    p.predictor.mitochondrial_targeting_sequence()   # 1 for each residue of an N-terminal MTS
-   p.predictor.pscore()                     # phase-separation propensity, rescaled to 0-1
+   p.predictor.pscore()                     # phase-separation propensity, divided by 6 and clipped to 0-1
 
 Reference
 ---------

@@ -244,6 +244,71 @@ def test_linear_composition_profile_ignores_non_standard_residues():
     )
 
 
+def test_linear_composition_profile_takes_either_case():
+    np.testing.assert_array_equal(
+        Protein(SEQ).linear_composition_profile("de", window_size=5),
+        Protein(SEQ).linear_composition_profile("DE", window_size=5),
+    )
+
+
+# each linear profile, called with arguments of its own and the ones they share
+LINEAR_PROFILES = [
+    ("linear_sequence_profile", "FCR"),
+    ("linear_composition_profile", ["A"]),
+    ("linear_property_profile", "hydropathy-kyte-1982"),
+]
+
+
+@pytest.mark.parametrize(("method", "selector"), LINEAR_PROFILES)
+@pytest.mark.parametrize("invalid", [dict(window_size=8.9), dict(window_size=8.0), dict(smooth=5.7), dict(smooth=5.0)])
+def test_an_invalid_argument_is_refused_even_after_a_valid_call(method, selector, invalid):
+    # the cached profile for 8 or 5 used to be returned for 8.9 or 5.7
+    protein = Protein(SEQ)
+    getattr(protein, method)(selector, window_size=8)
+    getattr(protein, method)(selector, window_size=8, smooth=5)
+    with pytest.raises(SparrowException, match="whole number"):
+        getattr(protein, method)(selector, **(dict(window_size=8) | invalid))
+
+
+# -- smoothing kappa ---------------------------------------------------------
+
+# every window of 8 holds both charges
+CHARGED_THROUGHOUT = "EKGEEKSKDRGEKKEDSRKE"
+# the G run gives windows with neither
+CHARGED_AT_THE_ENDS = "EKEKEEKK" + "G" * 12 + "EEKKEKEK"
+
+
+def test_a_kappa_profile_with_no_undefined_window_is_smoothed():
+    unsmoothed = profiles.window_profile(CHARGED_THROUGHOUT, patterning.kappa, WINDOW)[0]
+    assert unsmoothed.min() >= 0
+    np.testing.assert_array_equal(
+        Protein(CHARGED_THROUGHOUT).linear_sequence_profile("kappa", window_size=WINDOW, smooth=5),
+        savgol_filter(unsmoothed, 5, profiles.SAVGOL_POLYNOMIAL_ORDER),
+    )
+
+
+def test_a_kappa_profile_with_undefined_windows_is_not_smoothed():
+    per_window = profiles.window_profile(CHARGED_AT_THE_ENDS, patterning.kappa, WINDOW, end_mode="")[0]
+    n_undefined = np.count_nonzero(per_window == patterning.KAPPA_UNDEFINED)
+    assert 0 < n_undefined < per_window.size
+
+    message = rf"undefined \(-1\) in {n_undefined} of its {per_window.size} windows"
+    with pytest.raises(SparrowException, match=message):
+        Protein(CHARGED_AT_THE_ENDS).linear_sequence_profile("kappa", window_size=WINDOW, smooth=5)
+    with pytest.raises(SparrowException, match="Sequence 1 of 2 in the batch.*" + message):
+        profiles.window_profile([CHARGED_THROUGHOUT, CHARGED_AT_THE_ENDS], patterning.kappa, WINDOW, smooth=5)
+
+
+def test_a_value_of_minus_one_that_is_not_kappa_is_smoothed():
+    # the NCPR of a run of E is -1, and that is a measurement
+    smoothed = Protein("E" * 12 + "K" * 12).linear_sequence_profile("NCPR", window_size=WINDOW, smooth=5)
+    assert smoothed[0] == pytest.approx(-1.0)
+
+
+def test_kappa_is_undefined_for_every_window_shorter_than_six():
+    assert set(Protein(CHARGED_THROUGHOUT).linear_sequence_profile("kappa", window_size=5)) == {-1.0}
+
+
 def test_linear_sequence_profile_smoothing_runs():
     p = Protein("ACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY")
     smoothed = p.linear_sequence_profile("NCPR", window_size=5, smooth=5)

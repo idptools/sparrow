@@ -31,13 +31,13 @@ def show_sequence(
         The amino acid sequence to render.
 
     blocksize : int
-        Defines how big blocks of residues are. Blocks are equal to blocksize or the newline parameter, whicever is smaller.
-        Default=10. If set to -1 uses length of the sequence (i.e. no spaces are
+        Defines how big blocks of residues are. Default=10. If set to -1 uses length of the sequence (i.e. no spaces are
         inserted).
 
     newline : int
         Defines how many residues are shown before a newline is printed. Default is 50. If set to -1 uses the length of
-        the sequence (i.e. everything is rendered on one line).
+        the sequence (i.e. everything is rendered on one line). A line always holds at least one block, so a newline
+        smaller than blocksize gives lines of blocksize residues: for shorter lines, make blocksize smaller too.
 
     fontsize : int
         Fontsize used. Default is 14
@@ -132,29 +132,28 @@ def show_sequence(
             elif count % blocksize == 0:
                 colorString = colorString + " "
 
-        if residue not in AA_COLOR and residue not in colors:
+        # override with user-suppplied pallete if present, else fall back on the
+        # standard pallete, and mark anything in neither in bold black
+        invalid = residue not in AA_COLOR and residue not in colors
+        if invalid:
             if warnings:
                 print("Warning: found invalid amino acid (%s) at position %i" % (residue, count + 1))
-            colorString = colorString + '<span style="color:%s"><b>%s</b></span>' % ("black", residue)
+            c = "black"
+        elif residue in colors:
+            c = colors[residue]
         else:
-            # override with user-suppplied pallete if present
-            if residue in colors:
-                c = colors[residue]
+            c = AA_COLOR[residue]
 
-            # else fall back on the standard pallete
-            else:
-                c = AA_COLOR[residue]
+        # check if residue should be light grey and opaque
+        # This overrides other coloring
+        if count + 1 in opaque_positions:
+            c = "#a9a9a9"
 
-            # check if residue should be light grey and opaque
-            # This overrides other coloring
-            if count + 1 in opaque_positions:
-                c = "#a9a9a9"
-
-            # if the residue type OR residue position is to be bolded...
-            if residue in bold_residues or (count + 1) in bold_positions:
-                colorString = colorString + '<span style="color:%s"><b>%s</b></span>' % (c, residue)
-            else:
-                colorString = colorString + '<span style="color:%s">%s</span>' % (c, residue)
+        # if the residue is invalid, or its type OR position is to be bolded...
+        if invalid or residue in bold_residues or (count + 1) in bold_positions:
+            colorString = colorString + '<span style="color:%s"><b>%s</b></span>' % (c, residue)
+        else:
+            colorString = colorString + '<span style="color:%s">%s</span>' % (c, residue)
 
     colorString = colorString + "</p>"
 

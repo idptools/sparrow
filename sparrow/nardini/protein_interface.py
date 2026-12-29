@@ -177,7 +177,7 @@ class ProteinNardini:
         self.__protein = protein_obj
         self.__cache = {}
         # composition needs no scrambles, so it is kept apart from the results
-        # above, which _patterning_result searches by their options
+        # above, which _find searches by their options
         self.__composition_cache = {}
 
     # .................................................................
@@ -229,55 +229,56 @@ class ProteinNardini:
         """
         self.__cache[self._cache_key(**options)] = result
 
-    def _patterning_result(self, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method=None):
-        """A result whose patterning block matches these options, at any background.
+    def _find(self, **options):
+        """The cached result for one set of options, or None if it has not been computed.
 
-        The patterning half is z-scored against scrambles of the sequence itself and
-        never touches the background, so its values are identical for every
-        background - verified in test_nardini_batch.py. Any cached result with the
-        same patterning options therefore already holds the answer, and recomputing
-        it would repeat the scrambling, which is essentially the entire cost.
+        With no background, only the patterning half is wanted. That half is
+        z-scored against scrambles of the sequence itself, so it is the same at
+        every background, and any cached result with the same patterning options
+        already holds it. Computing it again would repeat the scrambling, which
+        is essentially the entire cost.
 
-        This matters after :func:`sparrow.nardini.batch.nardini_proteins`, which
-        caches results under the background it was given: without this,
-        ``patterning()`` would key on ``background=None``, miss, and re-run hours of
-        scrambling that had already been done.
+        Parameters
+        ----------
+        **options
+            The option set, as accepted by :meth:`_cache_key`.
+
+        Returns
+        -------
+        sparrow.nardini.vectors.NardiniResult or None
         """
-        wanted = self._cache_key(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)[1:]
+        wanted = self._cache_key(**options)
+        if options["background"] is not None:
+            return self.__cache.get(wanted)
+
+        # the background is the first part of a key, and the rest are the patterning options
         for key, cached in self.__cache.items():
-            if key[1:] == wanted:
+            if key[1:] == wanted[1:]:
                 return cached
+        return None
 
-        return self._result(None, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
+    def _result(self, **options):
+        """The underlying NardiniResult for one set of options, computed on first use.
 
-    def _result(
-        self,
-        background,
-        num_scrambles,
-        seed,
-        typeset,
-        blob_size,
-        min_fraction,
-        backend,
-        null_method=None,
-    ):
-        """Compute (and cache) the underlying NardiniResult for one option set."""
-        from sparrow.nardini.vectors import nardini_vectors
+        Parameters
+        ----------
+        **options
+            The option set, as accepted by :meth:`_cache_key`.
 
-        key = self._cache_key(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
-        if key not in self.__cache:
-            self.__cache[key] = nardini_vectors(
-                {"sequence": self.__protein.sequence},
-                background=resolve_background(background),
-                num_scrambles=num_scrambles,
-                seed=seed,
-                typeset=typeset,
-                blob_size=blob_size,
-                min_fraction=min_fraction,
-                backend=backend,
-                null_method=null_method,
-            )
-        return self.__cache[key]
+        Returns
+        -------
+        sparrow.nardini.vectors.NardiniResult
+            With no background, only its patterning half is sure to be the one
+            asked for (see :meth:`_find`).
+        """
+        result = self._find(**options)
+        if result is None:
+            from sparrow.nardini.vectors import nardini_vectors
+
+            resolved = {**options, "background": resolve_background(options["background"])}
+            result = nardini_vectors({"sequence": self.__protein.sequence}, **resolved)
+            self._store(result, **options)
+        return result
 
     # .................................................................
     #
@@ -343,8 +344,19 @@ class ProteinNardini:
         >>> v.to_numpy().shape                         # doctest: +SKIP
         (90,)
         """
-        result = self._result(background, num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
-        vector = result.vector(0, raw=raw)
+        patterning_options = {
+            "num_scrambles": num_scrambles,
+            "seed": seed,
+            "typeset": typeset,
+            "blob_size": blob_size,
+            "min_fraction": min_fraction,
+            "backend": backend,
+            "null_method": null_method,
+        }
+        if background is None:
+            vector = self.patterning(raw=raw, **patterning_options)
+        else:
+            vector = self._result(background=background, **patterning_options).vector(0, raw=raw)
         vector.label = "sequence"
         return vector
 
@@ -385,7 +397,16 @@ class ProteinNardini:
         """
         from sparrow.nardini.table import FeatureVector
 
-        result = self._patterning_result(num_scrambles, seed, typeset, blob_size, min_fraction, backend, null_method)
+        result = self._result(
+            background=None,
+            num_scrambles=num_scrambles,
+            seed=seed,
+            typeset=typeset,
+            blob_size=blob_size,
+            min_fraction=min_fraction,
+            backend=backend,
+            null_method=null_method,
+        )
         values = result.raw_patterning[0] if raw else result.patterning_zscores[0]
         # values is a row of the cached result, so the vector gets a copy of it
         return FeatureVector(copy_of(values), result.patterning_feature_names, label="patterning")

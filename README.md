@@ -56,6 +56,8 @@ pip install git+https://github.com/idptools/sparrow.git
 pip install "idptools-sparrow[alignment] @ git+https://github.com/idptools/sparrow.git"
 ```
 
+> **Upgrading from an older sparrow?** The package is now installed as `idptools-sparrow` (you still `import sparrow`). Remove the old one first with `pip uninstall sparrow idptools-sparrow` (or `uv pip uninstall ...`), since both use the same folder and Python may otherwise keep running the old code. The same goes for the `sparrow` on PyPI, which is an unrelated package.
+
 > Earlier releases shipped Cython extensions and required a C compiler. Those have been replaced by vectorized NumPy implementations, so installation is now a plain pure-Python wheel with no build step.
 
 Verify the installation:

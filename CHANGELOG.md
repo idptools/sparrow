@@ -4,6 +4,86 @@ All notable changes to SPARROW are documented here.
 
 ## Unreleased
 
+### Fixed — bugs found in a review of the whole codebase
+
+The review covered every module, with most of the attention on the null models, which had been tested the least. Each fix to the code has a test that fails without it.
+
+**Results that change**
+
+* **DSSP: a region of exactly the minimum length now counts, as documented.** It used to need one residue more. This changes the default classes, `dssp_extended()` most of all: over 290 yeast proteins, residues called extended go from 4,110 to 5,980, helical from 45,055 to 45,770 and coil from 54,941 to 55,626. `dssp_coil()` no longer drops coils of a single residue. The probabilities are unchanged.
+* **Phosphosites: the window around each S, T or Y is now the full ±4 residues.** The last residue of the window was left out, so a site was missed if only that residue was over the threshold. Over the same 290 proteins, serine sites go from 275 to 292, threonine from 1,658 to 1,679 and tyrosine from 1,348 to 1,424, and p53 gains S366. `generate_phosphoisoforms` can return more isoforms as a result. The raw values are unchanged.
+* **Molecular weight: leucine was 1 Da too light** (130.2 rather than 131.2 g/mol), so weights rise by 1 Da for every leucine in the sequence.
+* **`patterning_percentile` counted too few ties.** A shuffle with exactly the sequence's asymmetry should count as no blockier than it, but could come out a hair above it from rounding and be missed. The percentile could be far too low for a group with only a few residues in the sequence.
+* **PLAAC: only runs of at least `core_length` residues are prion-like domains**, as in PLAAC itself. `plaac_prion_like_domains()` and `prd_regions` used to return shorter runs too, so MOT3 gave a second domain that PLAAC does not. A core can also move by a few residues where two windows score almost the same.
+* **`BlockShuffle` keeps every pair of neighbours together equally often, whatever the length and block sizes.** When the blocks were not all the same size, some pairs were cut apart more often than others: with 31 residues and `k=10`, pairs 1-2, 11-12 and 21-22 were kept in 67% of nulls and every other pair in 90%. Every pair is now kept in 87%. The nulls a seed gives have changed, for every `k`.
+* **`MarkovBackground` gives the same nulls every time for the same seed.** The eigenvectors it needs were found from a random start, so with a small background, or a very short sequence, the same seed could give different nulls. They now always come from the same start. The nulls from the yeast proteome are the same as before for every sequence tested. Finding the chain is up to twice as quick at order 2, and at order 3 takes from about the same to 1.5 times as long.
+* **Block sizes are always split as evenly as they can be.** With several sizes, `plan_blocks` could miss the most even mix, and it took a very long time with many sizes.
+* **NARDINI:** a background feature whose standard deviation is only rounding error is treated as constant, with a z-score of 0, rather than giving a z-score of around 1e15. `backend="iwd"`, which has no window, no longer refuses sequences shorter than `blob_size`.
+* **AAindex:** 115 descriptions and journal references no longer end in a stray letter from the next field.
+
+**Things that failed, or gave the wrong thing without saying so**
+
+* `build_background` skips the sequences in a FASTA file that have non-standard residues, as documented, rather than refusing the whole file.
+* `nardini_proteins` returns a dict with your own keys rather than turning them into strings, so `1` and `"1"` stay apart. With `on_error="skip"` it only ever skips sequences: a mistaken option used to skip every one of them, and now raises.
+* `Protein.nardini.vector`, `load_gin_reference` and `load_reference_background` return copies, so changing one no longer changes later results.
+* GIN assignment and `compare_gin_references` refuse vectors and centroids made with a different `typeset`, `blob_size` or `min_fraction`. Results and references now record these as `settings`. Plain arrays, and references saved before this, do not have them, so they are not checked. `assign_gin_clusters` also refuses vectors that contain NaN, and now accepts clusters built from patterning features alone.
+* A `Protein` can be pickled and deep-copied after its `.plugin` has been used, which used to recurse for ever. If a package that the plugins need is not installed, the error names it, rather than saying there are no plugins.
+* A `SequenceTrack` added to several proteins writes each protein's own sequence, rather than the last one's under all of them.
+* `phosphoisoforms` with a `phospho_rate` below 1 makes only the isoforms it returns, rather than all 2^n first, which never finished for a protein with many sites. 100 sites at a rate of 0.29 now allows 29 at once, not 28.
+* `show_sequence` greys out the non-standard residues in `opaque_positions` too, and `display_msa(html=True)` no longer warns about every gap.
+* `compute_residue_fractions` and `linear_composition_profile` accept residues in lower case, which used to count as 0.
+* The warning from `KmerBackground` that blocks were split counts each block once. It could say that 35 of 15 blocks were.
+* `sparrow.batch` no longer slows down with the square of the number of sequences when it makes predictions.
+
+**Clearer errors**
+
+* The networks refuse an empty or non-standard sequence before running, and name it: `sparrow.batch` and `batch_predict` by its key, or its position in a list. The error, `InvalidSequenceException`, is a `SparrowException` and also a `ValueError`, which some of them used to be. `batch_predict` also refuses a mix of `Protein` objects and strings for every network.
+* `sparrow.batch` checks the options of `low_complexity_domains`, `low_complexity_mask` and `plaac_prion_like_domains` before it computes anything, and `compute_iwd_charged_weighted` needs its `charge`.
+* PLAAC checks its settings and frequencies. An `alpha` outside 0 to 1 used to become 1 without a word.
+* `charge_at_pH` refuses anything but a single pH, `patterning_percentile` a `count` that is not a whole number of at least 1, and the linear profiles a window that is not a whole number, even if that profile is already cached. Smoothing a kappa profile raises if any window has no kappa, since the -1 that marks it used to be averaged in. `compute_residue_fractions` always raises for a sequence with a non-standard residue.
+* A null model given a `Protein`, or something that is not a set of sequences, as its background says so. `MarkovBackground` explains when a background is too small to have any chain that a sequence could be drawn from.
+
+**Docs**
+
+* `compute_bivariate_iwd_charged_weighted` was described the wrong way round. It is high when blocks of opposite charge lie close together, and near 0 when the charges are well mixed. The values are unchanged.
+* The mean hydrophobicity is on the Kyte-Doolittle scale shifted by +4.5, SHD depends on where along the sequence residues are, and the isoelectric point is where the charge is within 0.02 of zero. The docs now say so.
+* The raw PScore can be negative. `batch_predict`'s `"rg"` and `"re"` are not the networks that `Protein.predictor` uses by default; `"scaled_rg"` and `"scaled_re"` are.
+* The NARDINI guide says when scrambles and the exact null differ: for sequences of about 15 residues or fewer, and ones made almost entirely of one or two residues.
+* The null model docs give the size of a small error in short sequences: runs of one residue are too rare, by 11-19% in sequences of about 20 residues with `KmerBackground(k=3)`, and 1-3% with `MarkovBackground`. Their recipe for a percentile now allows for ties that rounding would hide.
+* The null models notebook and the walk-through notebook were re-run.
+
+### Fixed — differences between one protein and a batch
+
+A second review compared every value computed for one protein and for a batch. The values already agreed. These fixes are to how a batch repeats work, checks what it is given and reports errors.
+
+**Results that change**
+
+* **`sparrow.properties.kappa_x` now caps values at 1 by default**, as `Protein.compute_kappa_x` always has. Values above 1 come only from very skewed compositions. Use `flatten=False` for the uncapped values.
+* A NARDINI result that a `Protein` already has is kept by `sparrow.batch` and `nardini_proteins`, as predictions are. It used to be computed again, so with scrambles and no seed a value you had already read could change.
+
+**Work that was repeated**
+
+* `sparrow.batch` scrambles each sequence once when asked for `nardini.vector` or `nardini.gin_cluster` along with `nardini.patterning`, rather than twice.
+* `generate_phosphoisoforms` with `mode="predict"` makes its three predictions for the whole batch at once, rather than loading three networks for every protein.
+
+**Checks and errors**
+
+* **`generate_phosphoisoforms` no longer runs the computer out of memory.** The number of isoforms doubles with each site, so a sequence with 36 S, T and Y residues has 69 billion. The memory they need is now worked out before any are made, and more than `max_memory_GB` (2 by default, about 22 sites in 100 residues) is an error that says what to do instead. In `sparrow.batch` the limit is on the whole batch together. This means a full set for 23 sites or more now has to be asked for with a higher limit.
+* `sparrow.batch` checks the values of the DSSP, phosphorylation and NARDINI arguments before it computes anything. A mistake such as `mode="clas"` used to be found only when the value was read. Everything cheap is now computed before the networks and scrambles run, so a mistake there does not cost the time they take.
+* Phosphosites need at least 9 residues, so `sparrow.batch` now refuses them for a batch with a shorter sequence, and names it. It used to fail only when they were read. The raw values have no such limit.
+* An error from `sparrow.batch` always names the sequence by its key, or its position in a list. It used to give only a position for the scalar properties, and nothing for values computed one protein at a time.
+* A prediction for one protein raises `InvalidSequenceException` for an empty or non-standard sequence, as a batch does, so `except SparrowException` catches both. It is still a `ValueError`.
+* `sparrow.batch` takes any `batch_size` from 1 up. metapredict takes only powers of two from 32 up, so 16 used to fail after the networks had run; it is now given the next size up that it takes. sparrow now needs metapredict 3.1.1 or newer, the first version whose batch functions take a batch size.
+* `batch_predict` gives each copy of a repeated sequence its own array, so changing one no longer changes the other.
+
+### Added — a check for another package called `sparrow`
+
+An old copy of sparrow, installed under its old name, and the unrelated `sparrow` on PyPI both use the same folder as `idptools-sparrow`, so with two installed Python could run the wrong one without saying so.
+
+* Installing sparrow from source or GitHub with `pip` stops before anything is installed if it finds either of them, and says how to remove it.
+* `import sparrow` gives a `SparrowWarning` if either of them is installed. This is what covers `uv`, which builds packages without access to the environment they are for, so cannot check first. An editable install with `uv` over an old sparrow is not caught, because the old one is still what gets imported.
+* The test suite fails if the installed sparrow is a different version from the one being tested.
+
 ### Analytical permutation moments for NARDINI and ordinary IWD
 
 The `nardini` and `iwd` backends can now z-score a sequence against the exact mean and variance over every arrangement of its residues, rather than a gamma distribution fitted to random scrambles. The raw values are unchanged. The exact method needs no scrambles and no seed, takes a few milliseconds per IDR, and is the new default, so **default patterning z-scores change slightly**: against 10,000 scrambles, by 0.016 (RMS) over 240 human IDRs, one of which changed GIN cluster.
@@ -42,7 +122,7 @@ A null model makes sequences that match a natural sequence in what you choose to
 * **`KletShuffle(k)`** shuffles the sequence keeping the count of every run of `k` residues, as the dinucleotide shuffle of Altschul & Erickson (1985) does for DNA: a random Eulerian trail through the graph of the sequence's (k-1)-mers, with the tree of last exits drawn by Wilson's algorithm (Kandel et al. 1996; Jiang et al. 2008, uShuffle). The first and last `k - 1` residues stay put, and a test checks that every sequence with the same k-lets and ends comes up equally often.
 * **`KmerBackground(k)`** counts every k-mer, up to 4-mers, in a background, and builds each null from blocks of `k` drawn from them, so the null has the background's local grammar in place of the sequence's own. **`MarkovBackground(order)`** learns the background's Markov chain, up to order 3, and draws each null a residue at a time. Fitting the yeast proteome, 2.9 million residues, takes 0.1 s.
 * **Both background models draw from the background given the sequence's exact composition.** Drawn from the background alone, a null would follow the background's composition until the residues it favours ran out: over 200 nulls of Med15 from the yeast proteome, an order-3 chain weighted only by the composition put Q and N in 33% of the first quarter of each null and 20% of the last. Instead, by the conditional limit theorem, each residue is weighted by a factor the same wherever it is, found for each sequence by L-BFGS (`sparrow.null.tilt`) so that the weighted background has the sequence's composition, and the Markov chain is the one conditioned on that composition, through the Perron eigenvectors of the weighted chain (Csiszár, Cover & Choi 1987). A correction from the residues still to place makes each null's composition exact. With no grammar in the background both reduce to a plain shuffle, which a test checks for each. Over 2,000 nulls of Med15, the conditioned chain puts 26-27% Q and N in every quarter. For a chain that runs a residue together a great deal, some remains: at order 3, the first quarter of each null of Sup35's first 254 residues holds 6% fewer Qs and Ns than the rest, and at order 2, 1%.
-* With the yeast proteome as the background, a null of a 254-residue sequence takes about 3 ms from 3-mers and 6 ms from 4-mers with `KmerBackground`; `MarkovBackground` draws all the nulls of a sequence together, at well under a millisecond each, after about 0.05 s (order 2) or 0.3 s (order 3) to condition the chain on the sequence.
+* With the yeast proteome as the background, a null of a 254-residue sequence takes about 3 ms from 3-mers and 6 ms from 4-mers with `KmerBackground`; `MarkovBackground` draws all the nulls of a sequence together, at well under a millisecond each, after about 0.05 s (order 2) or 0.2 to 1 s (order 3) to condition the chain on the sequence.
 * The models warn, with the new `NullModelWarning`, when a background has non-standard residues (they are not counted, nor any k-mer that spans one), when it has fewer than 10 of each possible k-mer on average, when a block or residue has to be drawn from a shorter k-mer than asked for, and when a background cannot be weighted to the sequence's composition. They refuse a sequence with a residue the background never has.
 * The docs have a new top-level section, *Null Models* (`docs/null/`): how to choose a null model, what every model shares (seeds, comparing a sequence with its nulls, scoring nulls with the rest of sparrow), a page for each of the four models with its options, how it works, what it keeps, when it refuses or warns and how fast it is, a page on backgrounds and how large they need to be, a page on how the background models match the composition exactly and how well that works, and how to write a null model of your own. `docs/api/null.rst` documents the package, and `sparrow/tests/test_null.py` tests it.
 

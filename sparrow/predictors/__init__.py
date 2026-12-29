@@ -113,7 +113,20 @@ SCALED_NETWORK_PREFIX = "scaled_"
 # (DSSPPredictor.predict_dssp_probabilities): helix, extended, coil
 _DSSP_COLUMNS = {"dssp_helicity": 0, "dssp_extended": 1, "dssp_coil": 2}
 
-# The PScore network predicts on a 0-6 scale, which pscore() rescales onto 0-1
+# The argument of each DSSP method that is the shortest region that counts
+_DSSP_MINIMUM_LENGTHS = {
+    "dssp_helicity": "minimum_helical_length",
+    "dssp_extended": "minimum_extended_length",
+    "dssp_coil": "minimum_coil_length",
+}
+
+_PHOSPHORYLATION_METHODS = ("serine_phosphorylation", "threonine_phosphorylation", "tyrosine_phosphorylation")
+
+# metapredict takes only batch sizes that are powers of two, from this one up
+_METAPREDICT_SMALLEST_BATCH_SIZE = 32
+
+# The PScores that become 0 and 1 when pscore() rescales, its default. The network
+# also predicts values outside this range, which are clipped to it
 _PSCORE_MINIMUM = 0
 _PSCORE_MAXIMUM = 6.0
 
@@ -218,6 +231,34 @@ def _batch_options(batch_size, gpuid, show_progress, device):
     return options
 
 
+def _metapredict_options(batch_size, gpuid, show_progress, device):
+    """The options to pass on to one of metapredict's batch functions.
+
+    metapredict takes only batch sizes that are powers of two, from 32 up, so
+    any other is raised to the next one that it does take. The batch size
+    changes the speed and the memory used, not what is predicted.
+
+    Parameters
+    ----------
+    batch_size : int or None
+        Sequences per forward pass, or None for metapredict's own default.
+    gpuid, device
+        As for :func:`_metapredict_device`.
+    show_progress : bool
+        Show a progress bar.
+
+    Returns
+    -------
+    dict
+    """
+    options = {"device": _metapredict_device(device, gpuid), "show_progress_bar": show_progress}
+    if batch_size is not None:
+        options["batch_size"] = _METAPREDICT_SMALLEST_BATCH_SIZE
+        while options["batch_size"] < batch_size:
+            options["batch_size"] *= 2
+    return options
+
+
 def _metapredict_device(device, gpuid):
     """The device to give metapredict, from the device and GPU sparrow was given.
 
@@ -244,7 +285,9 @@ def _metapredict_device(device, gpuid):
     return str(resolve_device(device, gpuid))
 
 
-def _predict_network(network, sequences, *, batch_size=None, gpuid=None, show_progress=False, device=_DEFAULT_DEVICE):
+def _predict_network(
+    network, sequences, *, names=None, batch_size=None, gpuid=None, show_progress=False, device=_DEFAULT_DEVICE
+):
     """One of sparrow's networks' prediction for each of many sequences, in batches.
 
     Returns
@@ -254,11 +297,18 @@ def _predict_network(network, sequences, *, batch_size=None, gpuid=None, show_pr
     """
     from sparrow.predictors.batch_predictor import predict_many
 
-    return predict_many(network, sequences, **_batch_options(batch_size, gpuid, show_progress, device))
+    return predict_many(network, sequences, names=names, **_batch_options(batch_size, gpuid, show_progress, device))
 
 
 def _predict_disorder_domains(
-    sequences, *, batch_size=None, gpuid=None, show_progress=False, device=_DEFAULT_DEVICE, **domain_arguments
+    sequences,
+    *,
+    names=None,
+    batch_size=None,
+    gpuid=None,
+    show_progress=False,
+    device=_DEFAULT_DEVICE,
+    **domain_arguments,
 ):
     """metapredict's disorder and disorder domains for each of many sequences, in batches.
 
@@ -269,19 +319,20 @@ def _predict_disorder_domains(
     """
     from metapredict import meta
 
-    options = {"batch_size": batch_size} if batch_size is not None else {}
+    from sparrow.predictors.batch_predictor import check_sequences
+
+    # metapredict refuses the same sequences, but does not always say which they are
+    check_sequences(sequences, names)
     return meta.predict_disorder(
         sequences,
-        device=_metapredict_device(device, gpuid),
         return_domains=True,
         return_numpy=False,
-        show_progress_bar=show_progress,
-        **options,
+        **_metapredict_options(batch_size, gpuid, show_progress, device),
         **domain_arguments,
     )
 
 
-def _predict_plddt(sequences, *, batch_size=None, gpuid=None, show_progress=False, device=_DEFAULT_DEVICE):
+def _predict_plddt(sequences, *, names=None, batch_size=None, gpuid=None, show_progress=False, device=_DEFAULT_DEVICE):
     """metapredict's predicted pLDDT for each of many sequences, in batches.
 
     Returns
@@ -291,15 +342,34 @@ def _predict_plddt(sequences, *, batch_size=None, gpuid=None, show_progress=Fals
     """
     from metapredict import meta
 
-    options = {"batch_size": batch_size} if batch_size is not None else {}
+    from sparrow.predictors.batch_predictor import check_sequences
+
+    # metapredict refuses the same sequences, but does not always say which they are
+    check_sequences(sequences, names)
     predictions = meta.predict_pLDDT(
-        sequences,
-        device=_metapredict_device(device, gpuid),
-        normalized=True,
-        show_progress_bar=show_progress,
-        **options,
+        sequences, normalized=True, **_metapredict_options(batch_size, gpuid, show_progress, device)
     )
     return [scores for _, scores in predictions]
+
+
+def _check_dssp_options(mode, threshold, minimum_length):
+    """Check a DSSP method's options, before its network is run.
+
+    Parameters
+    ----------
+    mode, threshold, minimum_length
+        As for :func:`_dssp_result`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``mode`` is not one of the three, ``threshold`` is not between 0 and
+        1, or ``minimum_length`` is below 1.
+    """
+    from sparrow.predictors.dssp.dssp_predictor import check_class_options
+
+    validate_keyword_option(mode, ["class", "probability", "both"], "mode")
+    check_class_options(threshold, minimum_length)
 
 
 def _dssp_result(probability, mode, threshold, minimum_length):
@@ -342,8 +412,9 @@ class _Source:
         Where the prediction is cached.
     predict_many : callable
         Makes it for a list of sequences at once:
-        ``predict_many(sequences, batch_size=..., gpuid=..., show_progress=..., device=...)``
-        returns one prediction per sequence.
+        ``predict_many(sequences, names=..., batch_size=..., gpuid=..., show_progress=..., device=...)``
+        returns one prediction per sequence. ``names`` is what to call each
+        sequence in an error, or None for its position.
     """
 
     key: Hashable
@@ -519,8 +590,9 @@ class Predictor:
             considered to be helical or not. Default =0.5
 
         minimum_helical_length : int
-            If class is requested, this is the short a region can be and be designated
-            as a helix. Default = 5.
+            If class is requested, this is the shortest a region can be and be
+            designated as a helix: a run of exactly this many residues
+            counts, and a shorter one is set to 0. Default = 5.
 
         Returns
         -----------
@@ -537,12 +609,7 @@ class Predictor:
 
         """
 
-        # ensure a valid keyword was passed
-        validate_keyword_option(mode, ["class", "probability", "both"], "mode")
-
-        # the network predicts all three DSSP classes at once; this is one column
-        probability = self._prediction("dssp")[:, _DSSP_COLUMNS["dssp_helicity"]]
-        return _dssp_result(probability, mode, threshold, minimum_helical_length)
+        return self.__dssp("dssp_helicity", mode, threshold, minimum_helical_length)
 
     # .................................................................
     #
@@ -567,8 +634,10 @@ class Predictor:
             considered to be coil or not. Default = 0.5
 
         minimum_coil_length : int
-            If class is requested, this is the short a region can be and be designated
-            as a coil region. Default = 1.
+            If class is requested, this is the shortest a region can be and be
+            designated as a coil region: a run of exactly this many residues
+            counts, and a shorter one is set to 0. Default = 1, which
+            drops nothing.
 
 
         Returns
@@ -586,12 +655,7 @@ class Predictor:
 
         """
 
-        # ensure a valid keyword was passed
-        validate_keyword_option(mode, ["class", "probability", "both"], "mode")
-
-        # the network predicts all three DSSP classes at once; this is one column
-        probability = self._prediction("dssp")[:, _DSSP_COLUMNS["dssp_coil"]]
-        return _dssp_result(probability, mode, threshold, minimum_coil_length)
+        return self.__dssp("dssp_coil", mode, threshold, minimum_coil_length)
 
     # .................................................................
     #
@@ -616,8 +680,9 @@ class Predictor:
             considered to be in an extended region or not. Default = 0.5
 
         minimum_extended_length : int
-            If class is requested, this is the short a region can be and be designated
-            as an extended region. Default = 5.
+            If class is requested, this is the shortest a region can be and be
+            designated as an extended region: a run of exactly this many residues
+            counts, and a shorter one is set to 0. Default = 5.
 
 
         Returns
@@ -635,12 +700,7 @@ class Predictor:
 
         """
 
-        # ensure a valid keyword was passed
-        validate_keyword_option(mode, ["class", "probability", "both"], "mode")
-
-        # the network predicts all three DSSP classes at once; this is one column
-        probability = self._prediction("dssp")[:, _DSSP_COLUMNS["dssp_extended"]]
-        return _dssp_result(probability, mode, threshold, minimum_extended_length)
+        return self.__dssp("dssp_extended", mode, threshold, minimum_extended_length)
 
     # .................................................................
     #
@@ -759,14 +819,7 @@ class Predictor:
 
         """
 
-        selector = _DISORDER_KEY
-        # local import
-        from metapredict import meta
-
-        if selector not in self.__precomputed or recompute is True:
-            self.__precomputed[selector] = meta.predict_disorder_domains(self.__protein.sequence, return_numpy=False)
-
-        return copy_of(self.__precomputed[selector].disorder)
+        return copy_of(self.__disorder_domains(_DISORDER_KEY, recompute).disorder)
 
     # .................................................................
     #
@@ -805,16 +858,9 @@ class Predictor:
 
         """
 
-        selector = _DISORDER_KEY
-
-        # local import
-        from metapredict import meta
-
-        if selector not in self.__precomputed or recompute is True:
-            self.__precomputed[selector] = meta.predict_disorder_domains(self.__protein.sequence, return_numpy=False)
-
+        boundaries = self.__disorder_domains(_DISORDER_KEY, recompute).disordered_domain_boundaries
         if return_boundaries:
-            return copy_of(self.__precomputed[selector].disordered_domain_boundaries)
+            return copy_of(boundaries)
 
         # this is where we construct our binary mask - may be a more efficient way to do this, but I think this scales
         # as O(n*m) where n=number of residues in sequence and m is number domains and given m is typically < 10 this
@@ -822,7 +868,7 @@ class Predictor:
         idr_pos = []
         for i in range(0, len(self.__protein.sequence)):
             found = False
-            for d in self.__precomputed[selector].disordered_domain_boundaries:
+            for d in boundaries:
                 # if i is within this IDR
                 if i >= d[0] and i < d[1]:
                     idr_pos.append(1)
@@ -865,7 +911,10 @@ class Predictor:
         # local import
         from metapredict import meta
 
+        from sparrow.predictors.batch_predictor import check_sequences
+
         if selector not in self.__precomputed or recompute is True:
+            check_sequences([self.__protein.sequence])
             self.__precomputed[selector] = meta.predict_pLDDT(
                 self.__protein.sequence,
                 normalized=True,
@@ -1006,18 +1055,14 @@ class Predictor:
         selector = _binary_disorder_key(
             disorder_threshold, minimum_IDR_size, minimum_folded_domain, gap_closure, override_folded_domain_minsize
         )
-        # local import
-        from metapredict import meta
-
-        if selector not in self.__precomputed or recompute is True:
-            self.__precomputed[selector] = meta.predict_disorder_domains(
-                self.__protein.sequence,
-                disorder_threshold=disorder_threshold,
-                minimum_IDR_size=minimum_IDR_size,
-                minimum_folded_domain=minimum_folded_domain,
-                gap_closure=gap_closure,
-                return_numpy=False,
-            )
+        domains = self.__disorder_domains(
+            selector,
+            recompute,
+            disorder_threshold=disorder_threshold,
+            minimum_IDR_size=minimum_IDR_size,
+            minimum_folded_domain=minimum_folded_domain,
+            gap_closure=gap_closure,
+        )
 
         # algorithm below reconstructrs a binary trace of disorder/order based on
         # boundary definitions in, I think, as few operations as possible, if we know
@@ -1025,8 +1070,8 @@ class Predictor:
         # every residue is either one or other
 
         # extract out boundaries
-        idr_boundaries = self.__precomputed[selector].disordered_domain_boundaries
-        fd_boundaries = self.__precomputed[selector].folded_domain_boundaries
+        idr_boundaries = domains.disordered_domain_boundaries
+        fd_boundaries = domains.folded_domain_boundaries
 
         # define if an IDR or an FD comes first
 
@@ -1081,8 +1126,10 @@ class Predictor:
 
         normalized : bool
             Flag which, if set to true (default), means the returned pscore is
-            rescaled from its native 0-6 range onto 0-1 and clipped to those
-            bounds. Set to False for the raw network output.
+            divided by 6 and clipped to 0-1. The raw prediction can be negative,
+            as it is for about half of the residues in yeast proteins, and
+            every negative value is returned as 0. Set to False for the raw
+            network output.
 
         Returns
         -----------
@@ -1094,7 +1141,7 @@ class Predictor:
         score = self._prediction("pscore", recompute)
 
         if normalized:
-            # from the network's native 0-6 range onto 0-1, clipped to those bounds
+            # 0 to 6 becomes 0-1, and predictions outside it, many of them negative, are clipped
             return np.clip((score - _PSCORE_MINIMUM) / (_PSCORE_MAXIMUM - _PSCORE_MINIMUM), 0.0, 1.0)
 
         return copy_of(score)
@@ -1137,11 +1184,6 @@ class Predictor:
 
         """
 
-        if raw_values and return_sites_only:
-            raise SparrowException(
-                "When calling the serine_phosphorylation() predictor you cannot request both raw_values and return_sites_only"
-            )
-
         return self.__phosphorylation("ser_phosphorylation", recompute, raw_values, return_sites_only)
 
     # .................................................................
@@ -1182,11 +1224,6 @@ class Predictor:
 
         """
 
-        if raw_values and return_sites_only:
-            raise SparrowException(
-                "When calling the threonine_phosphorylation() predictor you cannot request both raw_values and return_sites_only"
-            )
-
         return self.__phosphorylation("thr_phosphorylation", recompute, raw_values, return_sites_only)
 
     # .................................................................
@@ -1226,11 +1263,6 @@ class Predictor:
             positions of phosphosites is provided.
 
         """
-
-        if raw_values and return_sites_only:
-            raise SparrowException(
-                "When calling the tyrosine_phosphorylation() predictor you cannot request both raw_values and return_sites_only"
-            )
 
         return self.__phosphorylation("tyr_phosphorylation", recompute, raw_values, return_sites_only)
 
@@ -1424,6 +1456,56 @@ class Predictor:
         self.__precomputed[network] = self.__network_predictors[network].predict(self.__protein.sequence)
         return self.__precomputed[network]
 
+    def __disorder_domains(self, key, recompute, **domain_arguments):
+        """metapredict's disorder and disorder domains for this sequence, predicted on first use.
+
+        Parameters
+        ----------
+        key : str
+            Where the prediction is cached, which has to be different for each
+            set of ``domain_arguments``.
+        recompute : bool
+            Predict again even if a prediction is cached.
+        **domain_arguments
+            Passed on to ``meta.predict_disorder_domains``.
+
+        Returns
+        -------
+        metapredict DisorderObject
+            The cached object itself; a method copies what it hands back.
+        """
+        if key not in self.__precomputed or recompute:
+            from metapredict import meta
+
+            from sparrow.predictors.batch_predictor import check_sequences
+
+            check_sequences([self.__protein.sequence])
+            self.__precomputed[key] = meta.predict_disorder_domains(
+                self.__protein.sequence, return_numpy=False, **domain_arguments
+            )
+        return self.__precomputed[key]
+
+    def __dssp(self, method, mode, threshold, minimum_length):
+        """A DSSP method's result, made from the DSSP network's cached probabilities.
+
+        Parameters
+        ----------
+        method : str
+            The method, one of the keys of ``_DSSP_COLUMNS``.
+        mode, threshold, minimum_length
+            As for :func:`_dssp_result`.
+
+        Returns
+        -------
+        numpy.ndarray or tuple
+            As for :func:`_dssp_result`.
+        """
+        _check_dssp_options(mode, threshold, minimum_length)
+
+        # the network predicts all three DSSP classes at once; this is one column
+        probability = self._prediction("dssp")[:, _DSSP_COLUMNS[method]]
+        return _dssp_result(probability, mode, threshold, minimum_length)
+
     def __phosphorylation(self, network, recompute, raw_values, return_sites_only):
         """A phosphorylation method's result, made from its network's cached probabilities.
 
@@ -1441,8 +1523,12 @@ class Predictor:
         numpy.ndarray or list
             As for :meth:`serine_phosphorylation`.
         """
-        from sparrow.predictors.phosphorylation.phospho_predictor_utils import phosphorylation_result
+        from sparrow.predictors.phosphorylation.phospho_predictor_utils import (
+            check_result_options,
+            phosphorylation_result,
+        )
 
+        check_result_options(self.__protein.sequence, raw_values, return_sites_only)
         target_residue = network_predictor_class(network).TARGET_RESIDUE
         return phosphorylation_result(
             self.__protein.sequence,
@@ -1496,6 +1582,36 @@ class Predictor:
         if use_scaled:
             return SCALED_NETWORK_PREFIX + network
         return network
+
+    def _check_arguments(self, method, arguments):
+        """Raise what a method would for its arguments and this sequence, without predicting anything.
+
+        sparrow.batch calls this for every protein before it runs a network, so
+        that a mistake does not cost the time the networks take. The method
+        makes the same check itself. Only the DSSP and phosphorylation methods
+        restrict the values of their arguments.
+
+        Parameters
+        ----------
+        method : str
+            The method's name.
+        arguments : dict
+            Every argument the method is called with, defaults included.
+
+        Raises
+        ------
+        sparrow.sparrow_exceptions.SparrowException
+            If a value is not valid, or phosphosites are wanted for a sequence
+            too short to have them.
+        """
+        if method in _DSSP_COLUMNS:
+            minimum_length = arguments[_DSSP_MINIMUM_LENGTHS[method]]
+            _check_dssp_options(arguments["mode"], arguments["threshold"], minimum_length)
+
+        if method in _PHOSPHORYLATION_METHODS:
+            from sparrow.predictors.phosphorylation.phospho_predictor_utils import check_result_options
+
+            check_result_options(self.__protein.sequence, arguments["raw_values"], arguments["return_sites_only"])
 
     def _source(self, method, arguments):
         """The prediction a method reads, for sparrow.batch: where it is cached, and how to make it at once for many.

@@ -26,7 +26,8 @@ The residue sets are constants in :mod:`sparrow.data.amino_acids`
 :data:`~sparrow.data.amino_acids.POLAR`). NARDINI+ counts cysteine as polar as
 well; see :ref:`protein-shared-with-nardini`. The fractions of charged residues
 are on :doc:`charge`, and those of chain-expanding and disorder-promoting
-residues on :doc:`conformational`.
+residues on :doc:`conformational`. ``compute_residue_fractions`` takes residues in
+either case, and ignores any that is not one of the 20 standard amino acids.
 
 For a whole list of sequences at once, these come from
 :mod:`sparrow.properties.composition` (:doc:`../power_user/properties`), or by

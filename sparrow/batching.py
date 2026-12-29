@@ -30,13 +30,17 @@ from __future__ import annotations
 import difflib
 import inspect
 import os
-from collections.abc import Hashable, Iterable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
 from sparrow.predictors import BATCH_METHODS
 from sparrow.properties import PROPERTY_NAMES
+from sparrow.properties.encoding import residue_codes
 from sparrow.protein import Protein
+from sparrow.sequence_analysis.phospho_isoforms import check_isoforms_fit_in_memory
+from sparrow.sequence_analysis.plaac.plaac import score_sequence
+from sparrow.sequence_analysis.sequence_complexity import low_complexity_domains_holt
 from sparrow.sparrow_exceptions import SparrowException
 from sparrow.tools.io import read_fasta
 from sparrow.tools.utilities import cache_key
@@ -68,9 +72,24 @@ _READS = {
     "polymeric.predicted_nu_dep_end_to_end_distribution": ["predictor.scaling_exponent", "predictor.prefactor"],
 }
 
+# What generate_phosphoisoforms reads with mode="predict"; its other modes predict nothing
+_PHOSPHOSITE_PREDICTIONS = [
+    "predictor.serine_phosphorylation",
+    "predictor.threonine_phosphorylation",
+    "predictor.tyrosine_phosphorylation",
+]
+
 # The NARDINI methods that read a scrambled result, which batch computes for the
 # whole batch with nardini_proteins. composition does not scramble.
 _NARDINI_SCRAMBLED = ("vector", "patterning", "gin_cluster", "gin_report")
+
+# The methods that take **kwargs, and the function each passes them on to, which
+# says what they can be. The two low-complexity modes take the same arguments.
+_KWARGS_FUNCTIONS: dict[str, Callable[..., Any]] = {
+    "low_complexity_domains": low_complexity_domains_holt,
+    "low_complexity_mask": low_complexity_domains_holt,
+    "plaac_prion_like_domains": score_sequence,
+}
 
 SequencesInput = str | os.PathLike[str] | Mapping[Hashable, str | Protein] | Iterable[str | Protein]
 ArgumentsInput = Mapping[str, Any] | None
@@ -157,7 +176,9 @@ def batch(
     batch_size : int or None, optional
         Sequences per forward pass of a network. Default None, which uses the
         default of :func:`~sparrow.predictors.batch_predictor.batch_predict`
-        for sparrow's networks, and metapredict's own for its.
+        for sparrow's networks, and metapredict's own for its. metapredict
+        takes only powers of two from 32 up, so it is given the next one up
+        from any other size.
     gpuid : int or None, optional
         The NVIDIA GPU to run the networks on; see ``device``. Default None.
     device : {'auto', 'cpu', 'cuda', 'mps'} or torch.device, optional
@@ -182,9 +203,13 @@ def batch(
         If there are no sequences or no names, if an item is neither a string
         nor a ``Protein``, if a single string is not the path to a file, if a
         name is not something a ``Protein`` computes or its arguments do not
-        fit, or if the device is not valid or not on this machine. Every name
-        and its arguments, and the device, are checked before anything is
-        computed. A value that fails to compute raises as its method does.
+        fit, if ``batch_size`` is below 1, or if the device is not valid or not
+        on this machine. These are checked before anything is computed, as are
+        the values of the arguments of the predictions and the NARDINI
+        methods. A value that fails to compute raises as its method does, with
+        a message that names the sequence. The networks and the scrambles run
+        last, so that a mistake found by computing any other value does not
+        cost the time they take.
 
     Notes
     -----
@@ -192,8 +217,8 @@ def batch(
     computes alone, to the last bit. An ALBATROSS prediction made in a batch
     can differ from one made for the sequence alone by about 1e-7 relative,
     the precision of the networks' 32-bit arithmetic, because a batch is summed
-    in a different order; a prediction a ``Protein`` you pass in has already
-    made is kept.
+    in a different order. A prediction or a NARDINI result that a ``Protein``
+    you pass in already has is kept, not computed again.
 
     Examples
     --------
@@ -210,35 +235,41 @@ def batch(
     >>> proteins["IDR1"].nardini.vector(seed=42)                   # doctest: +SKIP
     """
     keys, proteins = _as_proteins(sequences)
+    # what to call each sequence in an error
+    labels: list[Hashable] = keys if keys is not None else list(range(len(proteins)))
     requests = _requests(names)
-    _check_device(device, gpuid)
+    _check_run_options(batch_size, device, gpuid)
 
-    # what the batch functions compute: each value asked for that one of them
-    # covers, and each such value that another value asked for reads
+    # the values a protein computes by itself, those that read something a batch
+    # function computes, and everything the batch functions have to compute
+    by_itself: list[_Request] = []
+    from_batch: list[_Request] = []
     batched: dict[Hashable, _Request] = {}
     for request in requests:
-        for read in [request] + [_request(name, {}) for name in _READS.get(request.name, [])]:
-            batched.setdefault(cache_key(read.name, read.every_argument), read)
+        needs = _needs(request)
+        if needs:
+            from_batch.append(request)
+        else:
+            by_itself.append(request)
+        for need in needs:
+            batched.setdefault(cache_key(need.name, need.every_argument), need)
 
-    properties = [request for request in batched.values() if _is_scalar_property(request)]
-    predicted = [request for request in batched.values() if _is_predicted(request)]
-    scrambled = [request for request in batched.values() if _is_scrambled(request)]
+    # working out what to run also checks the arguments, so it comes before anything is computed
+    pending = _pending_predictions(labels, proteins, [need for need in batched.values() if _is_predicted(need)])
+    option_sets = _nardini_option_sets([need for need in batched.values() if _is_scrambled(need)])
 
-    if properties:
-        _compute_properties(proteins, properties)
-    if predicted:
-        _predict(proteins, predicted, show_progress=show_progress, batch_size=batch_size, gpuid=gpuid, device=device)
-    if scrambled:
-        _score_nardini(proteins, scrambled, n_processes=n_processes, show_progress=show_progress)
+    # cheapest first, so a mistake that shows only when a value is computed does
+    # not cost the time the networks and the scrambles take
+    for request in by_itself:
+        _compute_one_at_a_time(labels, proteins, request, show_progress=show_progress)
+    _compute_properties(labels, proteins, [need for need in batched.values() if _is_scalar_property(need)])
+    _predict(pending, show_progress=show_progress, batch_size=batch_size, gpuid=gpuid, device=device)
+    _score_nardini(labels, proteins, option_sets, n_processes=n_processes, show_progress=show_progress)
 
-    # everything else, one protein at a time; a value that reads one of those
-    # above finds it already computed. A NARDINI vector is the stored result
-    # itself, so it needs nothing more.
-    for request in requests:
-        is_vector = request.accessor == "nardini" and request.attribute == "vector"
-        stored = _is_scalar_property(request) or _is_predicted(request) or is_vector
-        if not stored:
-            _compute_one_at_a_time(proteins, request, show_progress=show_progress)
+    # read the rest once each, which costs next to nothing now that what they read
+    # is there, so that one that cannot be read fails here and not later
+    for request in from_batch:
+        _compute_one_at_a_time(labels, proteins, request, show_progress=False)
 
     if keys is None:
         return proteins
@@ -435,6 +466,10 @@ def _request(name: Hashable, arguments: Mapping[str, Any]) -> _Request:
     try:
         # None stands in for the instance the method is called on
         bound = signature.bind(None, **arguments)
+        if name in _KWARGS_FUNCTIONS:
+            # a method with **kwargs takes any name, so the function they go to
+            # checks them; None stands in for the sequence
+            inspect.signature(_KWARGS_FUNCTIONS[name]).bind(None, **bound.arguments.get("kwargs", {}))
     except TypeError as error:
         raise SparrowException(
             f"{name} cannot be called with {dict(arguments)}: {error}. Give a method's arguments in a dict, "
@@ -569,20 +604,76 @@ def _is_scrambled(request: _Request) -> bool:
     return request.accessor == "nardini" and request.attribute in _NARDINI_SCRAMBLED
 
 
+def _needs(request: _Request) -> list[_Request]:
+    """What the batch functions have to compute before a value can be read without computing more.
+
+    Parameters
+    ----------
+    request : _Request
+        The value.
+
+    Returns
+    -------
+    list of _Request
+        The value itself, if a batch function computes it; otherwise the values
+        it reads that a batch function computes, which is an empty list for a
+        value each protein computes by itself.
+    """
+    if _is_scalar_property(request) or _is_predicted(request) or _is_scrambled(request):
+        return [request]
+
+    names = _READS.get(request.name, [])
+    if request.name == "generate_phosphoisoforms" and request.every_argument["mode"] == "predict":
+        names = _PHOSPHOSITE_PREDICTIONS
+    return [_request(name, {}) for name in names]
+
+
 # .................................................................
 # computing it
 #
-def _compute_properties(proteins: list[Protein], requests: list[_Request]) -> None:
+def _naming_sequence(error: SparrowException, name: str, label: Hashable) -> SparrowException:
+    """The same error, with a message that says which value and which sequence it is about.
+
+    Parameters
+    ----------
+    error : SparrowException
+        The error, as the method raised it.
+    name : str
+        The value that was being computed.
+    label : Hashable
+        What to call the sequence: its key, or its position in the batch.
+
+    Returns
+    -------
+    SparrowException
+        A new error of the same type, to raise from the first.
+    """
+    return type(error)(f"Could not compute {name} for sequence {label!r}: {error}")
+
+
+def _compute_properties(labels: list[Hashable], proteins: list[Protein], requests: list[_Request]) -> None:
     """Compute scalar properties for the whole batch, and store each protein's values.
 
     Parameters
     ----------
+    labels : list
+        What to call each protein in an error: its key, or its position.
     proteins : list of sparrow.protein.Protein
         The batch.
     requests : list of _Request
-        Scalar properties.
+        Scalar properties; nothing is done if there are none.
     """
     from sparrow.properties import compute
+
+    if not requests:
+        return
+
+    # compute refuses the same sequences, but knows them only by their positions
+    for label, protein in zip(labels, proteins):
+        try:
+            residue_codes(protein.sequence)
+        except SparrowException as error:
+            raise _naming_sequence(error, requests[0].name, label) from error
 
     table = compute([protein.sequence for protein in proteins], [request.attribute for request in requests])
     for name, values in table.items():
@@ -590,15 +681,17 @@ def _compute_properties(proteins: list[Protein], requests: list[_Request]) -> No
             protein._store(name, value)
 
 
-def _check_device(device: str | Any, gpuid: int | None) -> None:
-    """Check the device and GPU asked for, before anything is computed.
+def _check_run_options(batch_size: int | None, device: str | Any, gpuid: int | None) -> None:
+    """Check the batch size, device and GPU asked for, before anything is computed.
 
-    The default, ``'auto'`` with no GPU named, is always valid, so it is not
-    checked, which keeps torch from being imported for a batch with no
+    The default device, ``'auto'`` with no GPU named, is always valid, so it is
+    not checked, which keeps torch from being imported for a batch with no
     predictions.
 
     Parameters
     ----------
+    batch_size : int or None
+        As :func:`batch` was given it.
     device : str or torch.device
         As :func:`batch` was given it.
     gpuid : int or None
@@ -607,8 +700,12 @@ def _check_device(device: str | Any, gpuid: int | None) -> None:
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If the device is not valid or not on this machine.
+        If the batch size is below 1, or the device is not valid or not on this
+        machine.
     """
+    if batch_size is not None and batch_size < 1:
+        raise SparrowException(f"batch_size must be at least 1, got {batch_size!r}")
+
     if isinstance(device, str) and device == _DEFAULT_DEVICE and gpuid is None:
         return
 
@@ -617,16 +714,10 @@ def _check_device(device: str | Any, gpuid: int | None) -> None:
     resolve_device(device, gpuid)
 
 
-def _predict(
-    proteins: list[Protein],
-    requests: list[_Request],
-    *,
-    show_progress: bool,
-    batch_size: int | None,
-    gpuid: int | None,
-    device: str | Any,
-) -> None:
-    """Make the predictions the requested methods read for the whole batch, and store each protein's.
+def _pending_predictions(
+    labels: list[Hashable], proteins: list[Protein], requests: list[_Request]
+) -> dict[Hashable, tuple[Any, list[tuple[Hashable, Protein]]]]:
+    """The predictions the requested methods read that have still to be made, and the proteins that need each.
 
     Each ``Predictor`` method says which prediction it reads for a sequence -
     a network's, or metapredict's - and how to make that for many sequences at
@@ -638,10 +729,58 @@ def _predict(
 
     Parameters
     ----------
+    labels : list
+        What to call each protein in an error: its key, or its position in the
+        batch, which is not always its position among those predicted.
     proteins : list of sparrow.protein.Protein
         The batch.
     requests : list of _Request
         ``Predictor`` methods that read a prediction.
+
+    Returns
+    -------
+    dict
+        Where each prediction is cached, with how to make it (a
+        ``sparrow.predictors._Source``) and the ``(label, protein)`` pairs that
+        need it.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If a method's arguments are not valid, for any of the proteins.
+    """
+    # kept by the protein's id, since a protein given twice, or asked for twice,
+    # needs the prediction once
+    pending: dict[Hashable, tuple[Any, dict[int, tuple[Hashable, Protein]]]] = {}
+    for request in requests:
+        for label, protein in zip(labels, proteins):
+            try:
+                protein.predictor._check_arguments(request.attribute, request.every_argument)
+            except SparrowException as error:
+                raise _naming_sequence(error, request.name, label) from error
+
+            source = protein.predictor._source(request.attribute, request.every_argument)
+            if source is None or protein.predictor._has(source.key):
+                continue
+            members = pending.setdefault(source.key, (source, {}))[1]
+            members.setdefault(id(protein), (label, protein))
+    return {key: (source, list(members.values())) for key, (source, members) in pending.items()}
+
+
+def _predict(
+    pending: dict[Hashable, tuple[Any, list[tuple[Hashable, Protein]]]],
+    *,
+    show_progress: bool,
+    batch_size: int | None,
+    gpuid: int | None,
+    device: str | Any,
+) -> None:
+    """Make each prediction for all the proteins that need it, and store it where their methods look.
+
+    Parameters
+    ----------
+    pending : dict
+        What to predict, from :func:`_pending_predictions`.
     show_progress : bool
         Show a progress bar for each prediction.
     batch_size, gpuid : int or None
@@ -649,71 +788,105 @@ def _predict(
     device : str or torch.device
         Passed on, as :func:`batch` was given it.
     """
-    # each prediction, with how to make it and the proteins that need it
-    pending: dict[Hashable, tuple[Any, list[Protein]]] = {}
-    for request in requests:
-        for protein in proteins:
-            source = protein.predictor._source(request.attribute, request.every_argument)
-            if source is None or protein.predictor._has(source.key):
-                continue
-            members = pending.setdefault(source.key, (source, []))[1]
-            # a protein given twice, or asked for twice, needs the prediction once
-            if not any(member is protein for member in members):
-                members.append(protein)
-
     for key, (source, members) in pending.items():
         predictions = source.predict_many(
-            [protein.sequence for protein in members],
+            [protein.sequence for _, protein in members],
+            names=[label for label, _ in members],
             batch_size=batch_size,
             gpuid=gpuid,
             show_progress=show_progress,
             device=device,
         )
-        for protein, prediction in zip(members, predictions):
+        for (_, protein), prediction in zip(members, predictions):
             protein.predictor._store(key, prediction)
 
 
+def _nardini_option_sets(requests: list[_Request]) -> list[dict[str, Any]]:
+    """The different sets of options the requested NARDINI methods need a scrambled result for.
+
+    Parameters
+    ----------
+    requests : list of _Request
+        NARDINI methods that read a scrambled result.
+
+    Returns
+    -------
+    list of dict
+        Each set once, as ``nardini_proteins`` takes it. Those with no
+        background need only the patterning half, which a result with a
+        background also holds, so they come last and find it already there.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If an option is not valid.
+    """
+    if not requests:
+        return []
+
+    from sparrow.nardini.protein_interface import ProteinNardini, resolve_background
+    from sparrow.nardini.vectors import _check_options
+
+    option_sets: dict[Hashable, dict[str, Any]] = {}
+    for request in requests:
+        options = ProteinNardini._result_options(request.attribute, request.every_argument)
+        _check_options(
+            resolve_background(options["background"]),
+            options["num_scrambles"],
+            options["typeset"],
+            options["blob_size"],
+            options["backend"],
+            options["null_method"],
+        )
+        option_sets.setdefault(ProteinNardini._cache_key(**options), options)
+    return sorted(option_sets.values(), key=lambda options: options["background"] is None)
+
+
 def _score_nardini(
+    labels: list[Hashable],
     proteins: list[Protein],
-    requests: list[_Request],
+    option_sets: list[dict[str, Any]],
     *,
     n_processes: int | None,
     show_progress: bool,
 ) -> None:
-    """Compute the scrambled NARDINI results the requested methods read, for the whole batch.
+    """Compute the scrambled NARDINI results for the whole batch, once for each set of options.
 
-    Each distinct set of options is scrambled once, by
-    :func:`~sparrow.nardini.batch.nardini_proteins`, which stores each
-    protein's result where its methods look.
+    :func:`~sparrow.nardini.batch.nardini_proteins` stores each protein's result
+    where its methods look, and leaves alone a protein that already has it.
 
     Parameters
     ----------
+    labels : list
+        What to call each protein in an error: its key, or its position.
     proteins : list of sparrow.protein.Protein
         The batch.
-    requests : list of _Request
-        NARDINI methods that read a scrambled result.
+    option_sets : list of dict
+        From :func:`_nardini_option_sets`; nothing is done if there are none.
     n_processes : int or None
         Worker processes, as for ``nardini_proteins``.
     show_progress : bool
         Show a progress bar over the chunks of each set of options.
     """
+    if not option_sets:
+        return
+
     from sparrow.nardini.batch import nardini_proteins
-    from sparrow.nardini.protein_interface import ProteinNardini
 
-    option_sets: dict[Hashable, dict[str, Any]] = {}
-    for request in requests:
-        options = ProteinNardini._result_options(request.attribute, request.every_argument)
-        option_sets.setdefault(ProteinNardini._cache_key(**options), options)
-
-    for options in option_sets.values():
-        nardini_proteins(proteins, n_processes=n_processes, show_progress=show_progress, on_error="raise", **options)
+    named = dict(zip(labels, proteins))
+    for options in option_sets:
+        nardini_proteins(named, n_processes=n_processes, show_progress=show_progress, on_error="raise", **options)
 
 
-def _compute_one_at_a_time(proteins: list[Protein], request: _Request, *, show_progress: bool) -> None:
+def _compute_one_at_a_time(
+    labels: list[Hashable], proteins: list[Protein], request: _Request, *, show_progress: bool
+) -> None:
     """Compute one value for each protein in turn, by its own property or method, which caches it.
 
     Parameters
     ----------
+    labels : list
+        What to call each protein in an error: its key, or its position.
     proteins : list of sparrow.protein.Protein
         The batch.
     request : _Request
@@ -721,14 +894,21 @@ def _compute_one_at_a_time(proteins: list[Protein], request: _Request, *, show_p
     show_progress : bool
         Show a progress bar over the proteins.
     """
+    if request.name == "generate_phosphoisoforms":
+        # each protein checks its own, but a whole batch can need too much together
+        check_isoforms_fit_in_memory(proteins, **request.every_argument)
+
     iterator: Iterable[Protein] = proteins
     if show_progress:
         from tqdm import tqdm
 
         iterator = tqdm(proteins, desc=request.name)
 
-    for protein in iterator:
+    for label, protein in zip(labels, iterator):
         owner = protein if request.accessor is None else getattr(protein, request.accessor)
-        value = getattr(owner, request.attribute)
-        if not request.is_property:
-            value(**request.arguments)
+        try:
+            value = getattr(owner, request.attribute)
+            if not request.is_property:
+                value(**request.arguments)
+        except SparrowException as error:
+            raise _naming_sequence(error, request.name, label) from error

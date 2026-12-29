@@ -19,11 +19,13 @@ from pathlib import Path
 import numpy as np
 import protfasta
 import pytest
+import scipy.sparse
 from scipy.stats import chisquare
 
 from sparrow import Protein
 from sparrow.null import BlockShuffle, KletShuffle, KmerBackground, MarkovBackground, NullModel
 from sparrow.null import kmer_background, kmers, markov_background, tilt
+from sparrow.null.block_shuffle import _cut_points
 from sparrow.null.blocks import check_block_sizes, plan_blocks
 from sparrow.properties import encoding
 from sparrow.sparrow_exceptions import NullModelWarning, SparrowException
@@ -219,7 +221,13 @@ def test_a_background_can_be_a_file_a_dict_a_list_or_proteins(model_class):
 
 @pytest.mark.parametrize(
     "background, message",
-    [("not_a_file.fasta", "not a file"), ([], "no sequences"), (["MKV", 5], "item 1 is a int")],
+    [
+        ("not_a_file.fasta", "not a file"),
+        ([], "no sequences"),
+        (["MKV", 5], "item 1 is a int"),
+        (Protein("MKV"), "not a Protein"),
+        (5, "not a int"),
+    ],
 )
 def test_a_background_that_is_not_a_file_empty_or_not_sequences_is_refused(background, message):
     with pytest.raises(SparrowException, match=message):
@@ -306,6 +314,32 @@ def test_several_block_sizes_share_the_residues_evenly_with_none_left_over():
     assert Counter(plan_blocks(100, (2, 3, 4))) == {2: 16, 3: 12, 4: 8}
 
 
+@pytest.mark.parametrize("sizes", [(1, 6, 7), (1, 5, 6, 7), (2, 3, 7), (3, 5, 6)])
+def test_a_plan_of_blocks_is_the_most_even_there_is(sizes):
+    for length in range(1, 31):
+        share = length / len(sizes)
+
+        def leftover_and_unevenness(counts):
+            residues = [count * size for count, size in zip(counts, sizes)]
+            return length - sum(residues), round(sum(abs(covered - share) for covered in residues), 6)
+
+        # every number of blocks of each size that leaves fewer residues than the smallest
+        every_plan = [
+            counts
+            for counts in itertools.product(*[range(length // size + 1) for size in sizes])
+            if 0 <= length - sum(count * size for count, size in zip(counts, sizes)) < sizes[0]
+        ]
+        plan = plan_blocks(length, sizes)
+        planned = [plan.count(size) for size in sizes]
+
+        assert leftover_and_unevenness(planned) == min(map(leftover_and_unevenness, every_plan))
+
+
+def test_many_block_sizes_are_planned_as_quickly_as_a_few():
+    # trying every combination of counts would take 19**10 plans
+    assert sum(plan_blocks(1000, tuple(range(10, 21)))) == 1000
+
+
 def test_block_sizes_with_no_mix_adding_up_to_the_length_leave_one_shorter_block():
     assert Counter(plan_blocks(101, (2, 4))) == {2: 26, 4: 12, 1: 1}
 
@@ -346,6 +380,25 @@ def test_every_pair_of_neighbours_is_kept_together_as_often_as_any_other(k, expe
     # once in the number of blocks
     assert np.all(np.abs(kept - expected) < 0.1)
     assert kept.max() - kept.min() < 0.1
+
+
+@pytest.mark.parametrize("length, sizes", [(31, (10,)), (10, (3,)), (21, (2,)), (100, (2, 3)), (50, (2, 10))])
+def test_every_pair_is_cut_apart_equally_often_when_the_blocks_are_not_all_the_same_size(length, sizes):
+    # opening the sequence at a random block rather than a random residue cut
+    # the first pair of 31 residues apart three times as often as the rest
+    plan = plan_blocks(length, sizes)
+    rng = np.random.default_rng(1)
+    count = 20000
+
+    times_cut = np.zeros(length)
+    for _ in range(count):
+        times_cut[_cut_points(plan, rng)] += 1
+
+    # a cut falls between residues, never before the first
+    assert times_cut[0] == 0
+    # 5 standard errors either side of the one chance every pair has
+    chance = len(plan) / length
+    assert np.all(np.abs(times_cut[1:] / count - chance) < 5 * np.sqrt(chance * (1 - chance) / count))
 
 
 def test_a_plain_shuffle_keeps_pairs_together_only_by_chance():
@@ -551,6 +604,79 @@ def test_a_block_with_no_kmer_in_the_background_is_drawn_as_smaller_ones_with_a_
     with pytest.warns(NullModelWarning, match="drawn as smaller ones"):
         nulls = model.generate("AAAAAC", count=10, seed=1)
     assert all(Counter(null) == Counter("AAAAAC") for null in nulls)
+
+
+@pytest.mark.filterwarnings("ignore:The background has .* an average of")
+@pytest.mark.filterwarnings("ignore:The background could only be tilted")
+def test_the_warning_counts_each_planned_block_once_however_often_it_is_split():
+    # each null is 3 blocks of 4, and AAAA has to be split down to single residues
+    model = KmerBackground(k=4).fit(["AC" * 100] * 20)
+
+    with pytest.warns(NullModelWarning, match="In 5 of 5 nulls, 15 of the 15 blocks"):
+        model.generate("AAAAAAAAAAAA", count=5, seed=1)
+
+
+# backgrounds that do not join their residues up into one chain, for which the
+# solver used before started from a random point or failed outright
+@pytest.mark.filterwarnings("ignore::sparrow.sparrow_exceptions.NullModelWarning")
+@pytest.mark.parametrize(
+    "background, order, sequence",
+    [
+        (["C" * 10, "E" * 10, "I" * 10], 1, "CIEECCEI"),
+        (["Y" * 14, "K" * 14, "F" * 14], 2, "KFYFFYYK"),
+        (["FITTF", "TLTRL"], 1, "LFILFT"),
+        (["GHHQQM", "QNHNQNN", "IGQQQGI"], 2, "IQQGGGMIGGQMGHMHNHMGN"),
+        (["AC" * 20], 1, "ACACAC"),
+        (["ACD" * 20], 2, "ACDACDCA"),
+    ],
+)
+def test_a_seed_gives_the_same_nulls_when_the_background_is_too_small_for_one_chain(background, order, sequence):
+    # raised as errors, NumPy's warnings show any arithmetic that has gone wrong
+    with np.errstate(all="raise", under="ignore"):
+        first = MarkovBackground(order=order).fit(background).generate(sequence, count=20, seed=1)
+        again = MarkovBackground(order=order).fit(background).generate(sequence, count=20, seed=1)
+
+    assert first == again
+    assert all(Counter(null) == Counter(sequence) for null in first)
+
+
+def test_a_seed_gives_the_same_nulls_at_order_3_with_a_background_of_100_idrs():
+    # these got different nulls every time while the eigenvectors were found from a random start
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", NullModelWarning)
+        model = MarkovBackground(order=3).fit(FASTA)
+
+        for sequence in ["PSPKT", "VFEEAE", "ARAYRI"]:
+            assert model.generate(sequence, count=10, seed=1) == model.generate(sequence, count=10, seed=1)
+
+
+@pytest.mark.filterwarnings("ignore::sparrow.sparrow_exceptions.NullModelWarning")
+@pytest.mark.parametrize(
+    "background, order, sequence, message",
+    [
+        # the chain can only stay on YYY or TTT, and the sequence has two of each
+        (["T" * 33, "Y" * 33], 3, "TTYY", "needs more of some residue"),
+        # nothing ever follows K
+        (["AK"] * 10, 1, "AKAK", "in a way that can go on"),
+    ],
+)
+def test_a_sequence_the_chain_cannot_start_or_go_on_through_is_refused(background, order, sequence, message):
+    model = MarkovBackground(order=order).fit(background)
+
+    with pytest.raises(SparrowException, match=message):
+        model.generate(sequence, seed=1)
+
+
+@pytest.mark.parametrize("states", [1, 2, 40])
+def test_the_perron_eigenvectors_are_those_numpy_finds(states):
+    dense = np.random.default_rng(states).random((states, states))
+    root, right, left = markov_background._perron(scipy.sparse.csr_matrix(dense))
+
+    values, vectors = np.linalg.eig(dense)
+    expected = np.abs(vectors[:, np.argmax(values.real)].real)
+    assert np.isclose(root, values.real.max(), rtol=1e-8)
+    assert np.allclose(right, expected / expected.sum(), atol=1e-8)
+    assert np.allclose(dense.T @ left, root * left, atol=1e-8)
 
 
 @pytest.mark.filterwarnings("ignore:The background has .* an average of")

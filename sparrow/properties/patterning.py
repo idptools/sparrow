@@ -86,6 +86,14 @@ KAPPA_WINDOW_SIZES = (5, 6)
 #: many are asked for.
 _SHUFFLE_BLOCK = 512
 
+#: How close a shuffle's delta must be to the sequence's own for
+#: :func:`patterning_percentile` to count the two as equal. Shuffles whose windows
+#: hold the same counts in a different order have the same delta, but it is summed
+#: in a different order, so the last bit can differ (by up to 2e-16). Deltas that
+#: really differ are much further apart: the closest two found among shuffles of
+#: sequences of 20 to 3,000 residues, with windows of 3 to 20, differed by 3e-8.
+PERCENTILE_TIE_TOLERANCE = 1e-12
+
 #: Sentinel :func:`kappa_x` returns when kappa is undefined for a sequence.
 KAPPA_UNDEFINED = -1.0
 
@@ -335,7 +343,7 @@ def kappa_x(
     group1: Sequence[str],
     group2: Sequence[str],
     window_size: int,
-    flatten: bool = False,
+    flatten: bool = True,
 ) -> NDArray[np.float64]:
     """Generalized kappa: how segregated one group of residues is from another.
 
@@ -359,7 +367,7 @@ def kappa_x(
     flatten : bool, optional
         If True, cap values above 1 at exactly 1. Very skewed compositions can
         exceed 1, because the most segregated arrangement then does not quite
-        maximize delta. Default False.
+        maximize delta. Default True, as for ``Protein.compute_kappa_x``.
 
     Returns
     -------
@@ -374,7 +382,7 @@ def kappa_x(
 
     Examples
     --------
-    >>> kappa_x(["EEEEEEEEEEKKKKKKKKKK", "EKEKEKEKEKEKEKEKEKEK"], ["E"], ["K"], 5, flatten=True).round(4).tolist()
+    >>> kappa_x(["EEEEEEEEEEKKKKKKKKKK", "EKEKEKEKEKEKEKEKEKEK"], ["E"], ["K"], 5).round(4).tolist()
     [1.0, 0.0078]
     """
     _check_kappa_arguments(group1, window_size)
@@ -550,8 +558,9 @@ def _percentile_of(
         done += block
     null.sort()
 
-    # the fraction of shuffles no blockier than the real sequence
-    return float(np.count_nonzero(null <= observed) / count), observed, null
+    # the fraction of shuffles no blockier than the real sequence, ties included
+    no_blockier = np.count_nonzero(null <= observed + PERCENTILE_TIE_TOLERANCE)
+    return float(no_blockier / count), observed, null
 
 
 def patterning_percentile(
@@ -567,7 +576,9 @@ def patterning_percentile(
     The sequence is reduced to ``group`` against everything else, its delta over
     windows of ``window_size`` is computed, and the percentile is the fraction of
     ``count`` random shuffles of the same sequence whose delta is no larger.
-    **0** means far more evenly patterned than chance, **1** far blockier.
+    **0** means far more evenly patterned than chance, **1** far blockier. A
+    shuffle whose delta equals the sequence's own counts as no larger, which
+    matters most when the group has only a few residues and many shuffles tie.
 
     Every sequence is shuffled with a generator seeded from ``seed`` alone, so a
     sequence gets the same shuffles - and the same percentile - however it is
@@ -582,7 +593,8 @@ def patterning_percentile(
     window_size : int
         Window width. Must be at least 2 and no larger than any sequence.
     count : int
-        Number of shuffles in each null distribution.
+        Number of shuffles in each null distribution. Must be a whole number, at
+        least 1.
     seed : int
         Seed for the shuffle generator.
     return_distribution : bool, optional
@@ -600,7 +612,8 @@ def patterning_percentile(
     ------
     sparrow.sparrow_exceptions.PatterningException
         If the window is smaller than 2 or larger than a sequence, ``group`` is
-        empty, or ``seed`` is not an integer.
+        empty, ``count`` is not a whole number of at least 1, or ``seed`` is not
+        an integer.
 
     Examples
     --------
@@ -616,6 +629,8 @@ def patterning_percentile(
         raise PatterningException("Cannot convert seed into an integer")
     if len(group) == 0:
         raise PatterningException("Passed group is empty, group must contain one or more possible residues")
+    if not profiles._is_whole_number(count) or count < 1:
+        raise PatterningException(f"count must be a whole number of shuffles, at least 1, not {count!r}")
 
     batch = encoding.encode_batch(sequences)
     if np.any(batch.lengths < window_size):
@@ -913,9 +928,18 @@ def bivariate_iwd_charged_weighted(
 ) -> NDArray[np.float64]:
     """Charge-weighted IWD between the positive and negative residues of each sequence.
 
-    How intermixed the oppositely charged residues are: each positive/negative
-    pair is weighted by the difference in their local net charge per residue
-    and divided by their separation.
+    How close together blocks of opposite charge lie. The difference in local net
+    charge per residue (NCPR) between the two residues of each positive/negative
+    pair is divided by their separation, and the sum over every pair is divided by
+    the number of negative residues. A residue whose local NCPR does not have its
+    own sign counts as 0 in the difference.
+
+    High values mean blocks of opposite charge lying close together. The value is
+    near 0 when the charges are well mixed, because the local net charge then
+    cancels, and lower for blocks far apart than for blocks side by side. Because
+    only the negative residues are counted in the denominator, swapping every
+    positive residue for a negative one and vice versa changes the value unless
+    there are as many of each.
 
     Parameters
     ----------
@@ -936,6 +960,12 @@ def bivariate_iwd_charged_weighted(
     ------
     sparrow.sparrow_exceptions.SparrowException
         If a sequence is shorter than ``window_size``.
+
+    Examples
+    --------
+    >>> blocks, mixed = bivariate_iwd_charged_weighted(["E" * 10 + "K" * 10, "EK" * 10])
+    >>> bool(blocks > mixed)
+    True
     """
     batch = encoding.encode_batch(sequences)
     local_ncpr = profiles.net_charge_profile(batch, window_size, end_mode=profiles.EXTEND_ENDS)

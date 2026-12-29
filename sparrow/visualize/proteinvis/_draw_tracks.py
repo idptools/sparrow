@@ -17,7 +17,6 @@ from matplotlib.axes import Axes
 from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 from matplotlib.ticker import MaxNLocator
-from matplotlib.transforms import nonsingular
 
 from sparrow.visualize.proteinvis._features import Domain
 from sparrow.visualize.proteinvis._style import (
@@ -51,10 +50,6 @@ _TICK_STEPS = (1, 2, 2.5, 5, 10)
 # How far zero must be from both limits of a linear track, as a fraction of its
 # range, to be given a tick of its own between them
 _ZERO_TICK_CLEARANCE = 0.25
-
-# How far a linear track whose values are all the same is widened either side
-# of them, as a fraction of the value, so the track has a range to draw on
-_FLAT_RANGE_EXPANSION = 0.05
 
 # A heatmap is saved as an image, and Preview - like anything else that draws a
 # PDF with Apple's PDFKit - smooths an image it enlarges, whatever the PDF asks,
@@ -251,11 +246,13 @@ def _rounded_limits(values: npt.NDArray[np.float64], include_zero: bool) -> tupl
     if include_zero:
         lower = min(lower, 0.0)
         upper = max(upper, 0.0)
-    # values that are all the same have no range, so widen it a little either side
-    lower, upper = nonsingular(lower, upper, expander=_FLAT_RANGE_EXPANSION)
+    locator = MaxNLocator(nbins=_Y_TICK_INTERVALS, steps=list(_TICK_STEPS))
+    # values that are all the same have no range to draw on, so matplotlib widens
+    # it by 5% of the value either side
+    lower, upper = locator.nonsingular(lower, upper)
     # the ticks matplotlib would choose run from at or below the lowest value
     # to at or above the highest, at round numbers
-    ticks = MaxNLocator(nbins=_Y_TICK_INTERVALS, steps=list(_TICK_STEPS)).tick_values(lower, upper)
+    ticks = locator.tick_values(lower, upper)
     return float(ticks[0]), float(ticks[-1])
 
 

@@ -15,10 +15,12 @@ by one function, and agree with each other exactly.
 """
 
 import random
+from fractions import Fraction
 
 import numpy as np
 import pytest
 
+from sparrow import Protein
 from sparrow.nardini.groups import TYPES_8, patterning_feature_names
 from sparrow.nardini.patterning import patterning_values
 from sparrow.properties import encoding, patterning
@@ -219,12 +221,18 @@ def test_kappa_rejects_empty_group1():
 def test_kappa_flatten_caps_at_one():
     # a hugely skewed composition can push kappa above 1
     sequence = "E" + "K" * 200
-    unflattened = patterning.kappa_x(sequence, ["E"], ["K"], 5)[0]
+    unflattened = patterning.kappa_x(sequence, ["E"], ["K"], 5, flatten=False)[0]
     flattened = patterning.kappa_x(sequence, ["E"], ["K"], 5, flatten=True)[0]
 
     assert flattened <= 1.0
     if unflattened > 1:
         assert flattened == 1.0
+
+
+def test_kappa_x_caps_at_one_by_default_as_compute_kappa_x_does():
+    sequence = "K" * 40 + "EE" + "K" * 40
+    assert patterning.kappa_x(sequence, ["E"], ["K"], 6, flatten=False)[0] > 1
+    assert patterning.kappa_x(sequence, ["E"], ["K"], 6)[0] == Protein(sequence).compute_kappa_x("E", "K") == 1.0
 
 
 def test_blocky_kappa_exceeds_mixed():
@@ -308,9 +316,43 @@ def test_patterning_percentile_return_distribution():
     assert percentile[0] == pytest.approx(np.count_nonzero(null[0] <= observed[0]) / 200)
 
 
+def _exact_binary_delta(in_group, window_size):
+    """delta of one group against everything else, as an exact fraction."""
+    length = len(in_group)
+    whole = Fraction((2 * sum(in_group) - length) ** 2, length**2)
+    windows = [sum(in_group[start : start + window_size]) for start in range(length - window_size + 1)]
+    deviations = [(Fraction((2 * inside - window_size) ** 2, window_size**2) - whole) ** 2 for inside in windows]
+    return sum(deviations) / len(deviations)
+
+
+@pytest.mark.parametrize(
+    ("sequence", "group"),
+    [
+        # one Q away from both ends: every shuffle ties it or falls below it, so it is 1.0
+        ("NFCKKTRGPPMHLIAQSWYTVHHCMYVHERECFASPLVKKSPMRETNCCMTKSHHI", "Q"),
+        ("A" * 40 + "Q" + "A" * 9, "Q"),
+        ("GSGSQGSGSGSGSGSGQSGSGSGSGSGSGSGSGSQGSGSG", "Q"),
+    ],
+)
+def test_patterning_percentile_counts_ties(sequence, group):
+    # equal deltas are summed in a different order in each shuffle, so they can
+    # differ in the last bit; the same shuffles in exact fractions say which tie
+    window_size, count, seed = 5, 300, 1
+    in_group = np.array([residue in group for residue in sequence], dtype=int)
+    order = np.random.default_rng(seed).random((count, len(sequence))).argsort(axis=1)
+    observed = _exact_binary_delta(in_group.tolist(), window_size)
+    no_blockier = sum(_exact_binary_delta(shuffle, window_size) <= observed for shuffle in in_group[order].tolist())
+
+    percentile = patterning.patterning_percentile(sequence, list(group), window_size, count, seed)
+    assert percentile[0] == no_blockier / count
+
+
 @pytest.mark.parametrize(
     "kwargs,match",
     [
+        (dict(count=0), "at least 1"),
+        (dict(count=-5), "at least 1"),
+        (dict(count=10.5), "whole number"),
         (dict(window_size=100), "larger than sequence"),
         (dict(window_size=1), "2 or larger"),
         (dict(group=[]), "group is empty"),
@@ -427,6 +469,21 @@ def test_iwd_from_masks_with_every_position_occupied():
 def test_charged_iwd_needs_a_sequence_as_long_as_its_window():
     with pytest.raises(SparrowException, match="larger than sequence"):
         patterning.iwd_charged_weighted("EEKKEE", "-")
+
+
+def test_bivariate_iwd_is_high_for_blocks_and_near_zero_when_mixed():
+    # what its description says: blocks of opposite charge, and how close they lie
+    side_by_side, apart, mixed = patterning.bivariate_iwd_charged_weighted(
+        ["E" * 12 + "K" * 12 + "G" * 16, "E" * 12 + "G" * 16 + "K" * 12, "EK" * 20]
+    )
+    assert side_by_side > apart > mixed
+    assert mixed == pytest.approx(0.0, abs=1e-12)
+
+
+def test_bivariate_iwd_is_divided_by_the_number_of_negative_residues():
+    # swapping the charges swaps the denominator, and leaves the sum over pairs alone
+    few_negative, many_negative = patterning.bivariate_iwd_charged_weighted(["E" * 4 + "K" * 12, "K" * 4 + "E" * 12])
+    assert few_negative * 4 == pytest.approx(many_negative * 12)
 
 
 def test_charged_iwd_rejects_an_unknown_charge():

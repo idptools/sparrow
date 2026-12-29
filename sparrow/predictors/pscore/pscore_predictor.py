@@ -39,6 +39,7 @@ class PScorePredictor(BaseNetworkPredictor):
         Returns
         -------
         numpy.ndarray
-            The PScore of each residue, on its native 0-6 scale.
+            The PScore of each residue, as the network predicts it. It can be
+            negative, as it is for about half of the residues in yeast proteins.
         """
         return raw.flatten()

@@ -455,6 +455,18 @@ def test_a_linear_track_rounds_its_range_outwards():
     assert list(axes[0][0].get_yticks()) == pytest.approx([0, 1])
 
 
+def test_values_that_are_all_the_same_are_given_a_range():
+    protein = VisualProtein("P", length=30)
+    protein.add_track(LinearTrack("Values", np.full(30, 0.5)))
+    # matplotlib warns when a function it is going to remove is used
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", matplotlib.MatplotlibDeprecationWarning)
+        figure, axes = plot_proteins(protein)
+    lower, upper = axes[0][0].get_ylim()
+    assert (lower, upper) == pytest.approx((0.46, 0.54), abs=0.02)
+    assert lower < 0.5 < upper
+
+
 def test_zero_is_ticked_only_well_between_the_limits():
     assert _draw_tracks._y_ticks(-0.4, 0.6) == [-0.4, 0.0, 0.6]
     # zero right by the upper limit would crowd its label
@@ -817,6 +829,15 @@ def test_a_sequence_track_needs_the_sequence():
     track.add_region(1, 10)
     with pytest.raises(SparrowException, match="without one"):
         protein.add_track(track)
+
+
+def test_a_sequence_track_in_two_proteins_writes_each_ones_sequence():
+    track = SequenceTrack("Sequence")
+    track.add_region(1, 20)
+    sequences = (SEQUENCE, SEQUENCE[::-1])
+    figure, axes = plot_proteins([_protein_for(track, sequence) for sequence in sequences])
+    for sequence, protein_axes in zip(sequences, axes):
+        assert "".join(letter.get_text() for letter in protein_axes[0].texts) == sequence[:20]
 
 
 def test_overlapping_sequence_regions_are_refused():

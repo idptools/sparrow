@@ -16,6 +16,9 @@ except ModuleNotFoundError as error:
 from sparrow import Protein
 from sparrow.visualize.sequence_visuals import show_sequence
 
+# The character an aligned sequence has where it has no residue
+_GAP = "-"
+
 
 class SequenceAlignment:
     def __init__(
@@ -212,6 +215,8 @@ class SequenceAlignment:
         for seq in msa:
             if html:
                 print(seq.id.decode().ljust(ljust), end="")
-                show_sequence(seq.sequence.decode())
+                # a gap belongs in an alignment, so it is given a color, without
+                # which show_sequence warns of it as an invalid amino acid
+                show_sequence(seq.sequence.decode(), colors={_GAP: "black"}, bold_residues=[_GAP])
             else:
                 print(seq.id.decode().ljust(ljust), seq.sequence.decode())

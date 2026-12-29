@@ -28,8 +28,11 @@ positive - and assume full ionization. ``charge_at_pH`` instead applies
 Henderson-Hasselbalch with side-chain pKa values
 (:data:`~sparrow.data.amino_acids.AA_PKA`: the EMBOSS values, except lysine at
 10.0 rather than 10.8), so it also sees H, Y and C, and it is the quantity
-``isoelectric_point`` bisects to zero. Termini are not included in either,
-matching localCIDER, whose pKa values these are.
+``isoelectric_point`` bisects to within 0.02 of zero. Termini are not included in
+either. The pKa values and that tolerance are localCIDER's. The tolerance matters
+for a sequence with nearly equal numbers of acids and bases, whose charge barely
+changes around neutral pH: its pI can be a pH unit or more from where the charge
+is exactly zero.
 
 Patterning
 ----------

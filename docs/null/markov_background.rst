@@ -152,7 +152,7 @@ with the 100 IDRs in sparrow's tests as the background:
 
 .. code-block:: text
 
-   NullModelWarning: In 97 of 100 nulls, 428 of the 25400 residues were drawn
+   NullModelWarning: In 97 of 100 nulls, 425 of the 25400 residues were drawn
    given fewer of the residues before them than the chain's order of 3, because
    the background never has any of the residues left after those. The nulls
    still have the sequence's composition.
@@ -168,7 +168,11 @@ Gal4, Med15 and Pub1 at order 3, one to four residues in all, and none at order
   way that can go on - so that there is no chain through them at all, as when
   the background's only dipeptide of A and K is AK, so that nothing ever
   follows K, and the sequence is ``AKAK``; and
-* in the rare case that the eigenvector search does not converge.
+* a sequence too short for any run the chain keeps to, as when the background
+  is only ever poly-T or poly-Y, and the sequence, at order 3, is ``TTYY``.
+
+The last two need a background far too small for the order, or a sequence of a
+few residues.
 
 It also warns, as both background models do, if the background has too few
 k-mers for their frequencies to mean much, or residues it cannot count
@@ -179,9 +183,9 @@ Speed
 -----
 
 Finding the conditioned chain for a sequence takes most of the time: with the
-yeast proteome as the background, about 0.05 s at order 2 and 0.3 s at order
-3, once for all the sequence's nulls. Each null then takes well under a
-millisecond, so 100 nulls of Sup35's N-terminal region take about 0.04 s at
+yeast proteome as the background, about 0.05 s at order 2 and 0.2 to 1 s at
+order 3, once for all the sequence's nulls. Each null then takes well under a
+millisecond, so 100 nulls of Sup35's N-terminal region take about 0.05 s at
 order 2. For a few nulls of each of many sequences, ``KmerBackground`` is
 quicker; for many nulls of each, ``MarkovBackground`` is.
 
@@ -206,6 +210,10 @@ quicker; for many nulls of each, ``MarkovBackground`` is.
      - The same everywhere, since the blocks are put in a random order.
      - The same everywhere but for a little drift at order 3, for short
        sequences rich in a residue the background runs together.
+   * - Runs in short sequences
+     - Runs of one residue inside a block are too rare: by 11-19% in 20
+       residues, and 3-4% in 100 (see :doc:`composition`).
+     - Within about 3% of what they should be, even in 20 residues.
    * - Speed
      - A few milliseconds a null.
      - A fraction of a second a sequence, then well under a millisecond a

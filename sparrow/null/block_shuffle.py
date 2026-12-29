@@ -92,19 +92,21 @@ class BlockShuffle(NullModel):
 
         nulls = []
         for _ in range(count):
-            blocks = np.split(codes, np.cumsum(_cut(plan, rng))[:-1])
+            blocks = np.split(codes, _cut_points(plan, rng))
             order = rng.permutation(len(blocks))
             nulls.append(np.concatenate([blocks[index] for index in order]))
         return nulls
 
 
-def _cut(plan: list[int], rng: np.random.Generator) -> list[int]:
-    """The sizes of the blocks along the sequence, from its start, for one null.
+def _cut_points(plan: list[int], rng: np.random.Generator) -> NDArray[np.int64]:
+    """Where to cut the sequence into blocks, for one null.
 
-    The planned blocks are put in a random order, and the cuts are then moved
-    along by a random number of residues within the first block: what the
-    move cuts off its start becomes a block at the end. That way the cuts
-    start at a random point even when every block is the same size.
+    The planned blocks are laid round a circle in a random order, and the
+    circle is opened at a random residue to give the sequence. Every residue is
+    as likely to be the one it is opened at, so every pair of neighbouring
+    residues is as likely as any other to be cut apart, whatever the sizes of
+    the blocks. The block that the opening falls inside becomes two shorter
+    ones, one at each end.
 
     Parameters
     ----------
@@ -114,11 +116,12 @@ def _cut(plan: list[int], rng: np.random.Generator) -> list[int]:
 
     Returns
     -------
-    list of int
-        The block sizes, in order along the sequence, summing to its length.
+    numpy.ndarray
+        The index of the first residue after each cut, in increasing order.
     """
-    sizes = [int(size) for size in rng.permutation(plan)]
-    offset = int(rng.integers(sizes[0]))
-    if offset == 0:
-        return sizes
-    return [sizes[0] - offset, *sizes[1:], offset]
+    length = sum(plan)
+    ends_round_circle = np.cumsum(rng.permutation(plan))
+    cuts = np.sort((ends_round_circle + rng.integers(length)) % length)
+
+    # a cut at 0 is the opening of the circle itself, between two blocks
+    return cuts[cuts > 0]

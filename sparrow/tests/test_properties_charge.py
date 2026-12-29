@@ -8,6 +8,7 @@ import pytest
 from sparrow import Protein
 from sparrow.data import amino_acids
 from sparrow.properties import charge
+from sparrow.sparrow_exceptions import SparrowException
 
 ORACLE_SEED = 31
 ORACLE_SEQUENCES = 300
@@ -85,6 +86,20 @@ def test_summed_charge_is_the_mean_times_the_number_of_titratable_residues():
     titratable = sum(sequence.count(r) for r in amino_acids.AA_PKA)
     summed = charge.charge_at_pH(sequence, normalize=False)[0]
     assert summed == pytest.approx(titratable * charge.charge_at_pH(sequence)[0])
+
+
+@pytest.mark.parametrize("pH", [[2.0, 7.0, 12.0], (7.0,), np.array([2.0, 7.0, 12.0]), None, "7"])
+def test_charge_at_ph_takes_a_single_ph(pH):
+    # Protein used to return the charge at the first pH and drop the others
+    with pytest.raises(SparrowException, match="pH must be a single number"):
+        charge.charge_at_pH("MEEEKKKHHH", pH=pH)
+    with pytest.raises(SparrowException, match="pH must be a single number"):
+        Protein("MEEEKKKHHH").charge_at_pH(pH)
+
+
+@pytest.mark.parametrize("pH", [7, np.float64(7.0), np.float32(7.0), np.int64(7)])
+def test_charge_at_ph_takes_any_kind_of_number(pH):
+    assert Protein("MEEEKKKHHH").charge_at_pH(pH) == Protein("MEEEKKKHHH").charge_at_pH(7.0)
 
 
 def test_isoelectric_point_sanity():

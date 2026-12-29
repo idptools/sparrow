@@ -300,7 +300,7 @@
   },
   "BHAR880101": {
     "accession": "BHAR880101",
-    "description": "Average flexibility indices (Bhaskaran-Ponnuswamy, 1988) R",
+    "description": "Average flexibility indices (Bhaskaran-Ponnuswamy, 1988)",
     "reference": null,
     "authors": "Bhaskaran, R. and Ponnuswamy, P.K.",
     "title": "Positional flexibilities of amino acid residues in globular proteins",
@@ -843,7 +843,7 @@
   },
   "BUNA790101": {
     "accession": "BUNA790101",
-    "description": "alpha-NH chemical shifts (Bundi-Wuthrich, 1979) R",
+    "description": "alpha-NH chemical shifts (Bundi-Wuthrich, 1979)",
     "reference": null,
     "authors": "Bundi, A. and Wuthrich, K.",
     "title": "1H-nmr parameters of the common amino acid residues measured in aqueous solutions of the linear tetrapeptides H-Gly-Gly-X-L-Ala-OH",
@@ -888,7 +888,7 @@
   },
   "BUNA790102": {
     "accession": "BUNA790102",
-    "description": "alpha-CH chemical shifts (Bundi-Wuthrich, 1979) R",
+    "description": "alpha-CH chemical shifts (Bundi-Wuthrich, 1979)",
     "reference": null,
     "authors": "Bundi, A. and Wuthrich, K.",
     "title": "1H-nmr parameters of the common amino acid residues measured in aqueous solutions of the linear tetrapeptides H-Gly-Gly-X-L-Ala-OH",
@@ -921,7 +921,7 @@
   },
   "BUNA790103": {
     "accession": "BUNA790103",
-    "description": "Spin-spin coupling constants 3JHalpha-NH (Bundi-Wuthrich, 1979) R",
+    "description": "Spin-spin coupling constants 3JHalpha-NH (Bundi-Wuthrich, 1979)",
     "reference": null,
     "authors": "Bundi, A. and Wuthrich, K.",
     "title": "1H-nmr parameters of the common amino acid residues measured in aqueous solutions of the linear tetrapeptides H-Gly-Gly-X-L-Ala-OH",
@@ -952,7 +952,7 @@
   },
   "BURA740101": {
     "accession": "BURA740101",
-    "description": "Normalized frequency of alpha-helix (Burgess et al., 1974) R",
+    "description": "Normalized frequency of alpha-helix (Burgess et al., 1974)",
     "reference": null,
     "authors": "Burgess, A.W., Ponnuswamy, P.K. and Scheraga, H.A.",
     "title": "Analysis of conformations of amino acid residues and prediction of backbone topography in proteins",
@@ -1003,7 +1003,7 @@
   },
   "BURA740102": {
     "accession": "BURA740102",
-    "description": "Normalized frequency of extended structure (Burgess et al., 1974) R",
+    "description": "Normalized frequency of extended structure (Burgess et al., 1974)",
     "reference": null,
     "authors": "Burgess, A.W., Ponnuswamy, P.K. and Scheraga, H.A.",
     "title": "Analysis of conformations of amino acid residues and prediction of backbone topography in proteins",
@@ -4046,7 +4046,7 @@
   },
   "FAUJ830101": {
     "accession": "FAUJ830101",
-    "description": "Hydrophobic parameter pi (Fauchere-Pliska, 1983) R",
+    "description": "Hydrophobic parameter pi (Fauchere-Pliska, 1983)",
     "reference": null,
     "authors": "Fauchere, J.L. and Pliska, V.",
     "title": "Hydrophobic parameters pi of amino-acid side chains from the partitioning of N-acetyl-amino-acid amides",
@@ -4920,7 +4920,7 @@
   },
   "GEIM800101": {
     "accession": "GEIM800101",
-    "description": "Alpha-helix indices (Geisow-Roberts, 1980) R",
+    "description": "Alpha-helix indices (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -4972,7 +4972,7 @@
   },
   "GEIM800102": {
     "accession": "GEIM800102",
-    "description": "Alpha-helix indices for alpha-proteins (Geisow-Roberts, 1980) R",
+    "description": "Alpha-helix indices for alpha-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5006,7 +5006,7 @@
   },
   "GEIM800103": {
     "accession": "GEIM800103",
-    "description": "Alpha-helix indices for beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Alpha-helix indices for beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5037,7 +5037,7 @@
   },
   "GEIM800104": {
     "accession": "GEIM800104",
-    "description": "Alpha-helix indices for alpha/beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Alpha-helix indices for alpha/beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5087,7 +5087,7 @@
   },
   "GEIM800105": {
     "accession": "GEIM800105",
-    "description": "Beta-strand indices (Geisow-Roberts, 1980) R",
+    "description": "Beta-strand indices (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5140,7 +5140,7 @@
   },
   "GEIM800106": {
     "accession": "GEIM800106",
-    "description": "Beta-strand indices for beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Beta-strand indices for beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5181,7 +5181,7 @@
   },
   "GEIM800107": {
     "accession": "GEIM800107",
-    "description": "Beta-strand indices for alpha/beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Beta-strand indices for alpha/beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5244,7 +5244,7 @@
   },
   "GEIM800108": {
     "accession": "GEIM800108",
-    "description": "Aperiodic indices (Geisow-Roberts, 1980) R",
+    "description": "Aperiodic indices (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5302,7 +5302,7 @@
   },
   "GEIM800109": {
     "accession": "GEIM800109",
-    "description": "Aperiodic indices for alpha-proteins (Geisow-Roberts, 1980) R",
+    "description": "Aperiodic indices for alpha-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5336,7 +5336,7 @@
   },
   "GEIM800110": {
     "accession": "GEIM800110",
-    "description": "Aperiodic indices for beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Aperiodic indices for beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -5390,7 +5390,7 @@
   },
   "GEIM800111": {
     "accession": "GEIM800111",
-    "description": "Aperiodic indices for alpha/beta-proteins (Geisow-Roberts, 1980) R",
+    "description": "Aperiodic indices for alpha/beta-proteins (Geisow-Roberts, 1980)",
     "reference": null,
     "authors": "Geisow, M.J. and Roberts, R.D.B.",
     "title": "Amino acid preferences for secondary structure vary with protein class",
@@ -7392,7 +7392,7 @@
   },
   "KARP850101": {
     "accession": "KARP850101",
-    "description": "Flexibility parameter for no rigid neighbors (Karplus-Schulz, 1985) R",
+    "description": "Flexibility parameter for no rigid neighbors (Karplus-Schulz, 1985)",
     "reference": null,
     "authors": "Karplus, P.A. and Schulz, G.E.",
     "title": "Prediction of chain flexibility in proteins",
@@ -7448,7 +7448,7 @@
   },
   "KARP850102": {
     "accession": "KARP850102",
-    "description": "Flexibility parameter for one rigid neighbor (Karplus-Schulz, 1985) R",
+    "description": "Flexibility parameter for one rigid neighbor (Karplus-Schulz, 1985)",
     "reference": null,
     "authors": "Karplus, P.A. and Schulz, G.E.",
     "title": "Prediction of chain flexibility in proteins",
@@ -7539,7 +7539,7 @@
   },
   "KARP850103": {
     "accession": "KARP850103",
-    "description": "Flexibility parameter for two rigid neighbors (Karplus-Schulz, 1985) R",
+    "description": "Flexibility parameter for two rigid neighbors (Karplus-Schulz, 1985)",
     "reference": null,
     "authors": "Karplus, P.A. and Schulz, G.E.",
     "title": "Prediction of chain flexibility in proteins",
@@ -7570,7 +7570,7 @@
   },
   "KHAG800101": {
     "accession": "KHAG800101",
-    "description": "The Kerr-constant increments (Khanarian-Moore, 1980) R",
+    "description": "The Kerr-constant increments (Khanarian-Moore, 1980)",
     "reference": null,
     "authors": "Khanarian, G. and Moore, W.J.",
     "title": "The Kerr effect of amino acids in water",
@@ -9512,7 +9512,7 @@
   },
   "MEEJ810101": {
     "accession": "MEEJ810101",
-    "description": "Retention coefficient in NaClO4 (Meek-Rossetti, 1981) R",
+    "description": "Retention coefficient in NaClO4 (Meek-Rossetti, 1981)",
     "reference": null,
     "authors": "Meek, J.L. and Rossetti, Z.L.",
     "title": "Factors affecting retention and resolution of peptides in high-performance liquid chromatography",
@@ -9596,7 +9596,7 @@
   },
   "MEEJ810102": {
     "accession": "MEEJ810102",
-    "description": "Retention coefficient in NaH2PO4 (Meek-Rossetti, 1981) R",
+    "description": "Retention coefficient in NaH2PO4 (Meek-Rossetti, 1981)",
     "reference": null,
     "authors": "Meek, J.L. and Rossetti, Z.L.",
     "title": "Factors affecting retention and resolution of peptides in high-performance liquid chromatography",
@@ -9671,7 +9671,7 @@
   },
   "MEIH800101": {
     "accession": "MEIH800101",
-    "description": "Average reduced distance for C-alpha (Meirovitch et al., 1980) R",
+    "description": "Average reduced distance for C-alpha (Meirovitch et al., 1980)",
     "reference": null,
     "authors": "Meirovitch, H., Rackovsky, S. and Scheraga, H.A.",
     "title": "Empirical studies of hydrophobicity. 1. Effect of protein size on the hydrophobic behavior of amino acids",
@@ -9784,7 +9784,7 @@
   },
   "MEIH800102": {
     "accession": "MEIH800102",
-    "description": "Average reduced distance for side chain (Meirovitch et al., 1980) R",
+    "description": "Average reduced distance for side chain (Meirovitch et al., 1980)",
     "reference": null,
     "authors": "Meirovitch, H., Rackovsky, S. and Scheraga, H.A.",
     "title": "Empirical studies of hydrophobicity. 1. Effect of protein size on the hydrophobic behavior of amino acids",
@@ -9901,7 +9901,7 @@
   },
   "MEIH800103": {
     "accession": "MEIH800103",
-    "description": "Average side chain orientation angle (Meirovitch et al., 1980) R",
+    "description": "Average side chain orientation angle (Meirovitch et al., 1980)",
     "reference": null,
     "authors": "Meirovitch, H., Rackovsky, S. and Scheraga, H.A.",
     "title": "Empirical studies of hydrophobicity. 1. Effect of protein size on the hydrophobic behavior of amino acids",
@@ -10011,7 +10011,7 @@
   },
   "MIYS850101": {
     "accession": "MIYS850101",
-    "description": "Effective partition energy (Miyazawa-Jernigan, 1985) R",
+    "description": "Effective partition energy (Miyazawa-Jernigan, 1985)",
     "reference": null,
     "authors": "Miyazawa, S. and Jernigan, R.L.",
     "title": "Estimation of effective interresidue contact energies from protein crystal structures: Quasi-chemical approximation",
@@ -11791,7 +11791,7 @@
   },
   "OOBM850101": {
     "accession": "OOBM850101",
-    "description": "Optimized beta-structure-coil equilibrium constant (Oobatake et al., 1985) R",
+    "description": "Optimized beta-structure-coil equilibrium constant (Oobatake et al., 1985)",
     "reference": null,
     "authors": "Oobatake, M., Kubota, Y. and Ooi, T.",
     "title": "Optimization of amino acid parameters for correspondence of sequence to tertiary structures of proteuins",
@@ -11824,7 +11824,7 @@
   },
   "OOBM850102": {
     "accession": "OOBM850102",
-    "description": "Optimized propensity to form reverse turn (Oobatake et al., 1985) R",
+    "description": "Optimized propensity to form reverse turn (Oobatake et al., 1985)",
     "reference": null,
     "authors": "Oobatake, M., Kubota, Y. and Ooi, T.",
     "title": "Optimization of amino acid parameters for correspondence of sequence to tertiary structures of proteuins",
@@ -11858,7 +11858,7 @@
   },
   "OOBM850103": {
     "accession": "OOBM850103",
-    "description": "Optimized transfer energy parameter (Oobatake et al., 1985) R",
+    "description": "Optimized transfer energy parameter (Oobatake et al., 1985)",
     "reference": null,
     "authors": "Oobatake, M., Kubota, Y. and Ooi, T.",
     "title": "Optimization of amino acid parameters for correspondence of sequence to tertiary structures of proteuins",
@@ -11889,7 +11889,7 @@
   },
   "OOBM850104": {
     "accession": "OOBM850104",
-    "description": "Optimized average non-bonded energy per atom (Oobatake et al., 1985) R",
+    "description": "Optimized average non-bonded energy per atom (Oobatake et al., 1985)",
     "reference": null,
     "authors": "Oobatake, M., Kubota, Y. and Ooi, T.",
     "title": "Optimization of amino acid parameters for correspondence of sequence to tertiary structures of proteuins",
@@ -11920,7 +11920,7 @@
   },
   "OOBM850105": {
     "accession": "OOBM850105",
-    "description": "Optimized side chain interaction parameter (Oobatake et al., 1985) R",
+    "description": "Optimized side chain interaction parameter (Oobatake et al., 1985)",
     "reference": null,
     "authors": "Oobatake, M., Kubota, Y. and Ooi, T.",
     "title": "Optimization of amino acid parameters for correspondence of sequence to tertiary structures of proteuins",
@@ -12778,7 +12778,7 @@
   },
   "PLIV810101": {
     "accession": "PLIV810101",
-    "description": "Partition coefficient (Pliska et al., 1981) R",
+    "description": "Partition coefficient (Pliska et al., 1981)",
     "reference": null,
     "authors": "Pliska, V., Schmidt, M. and Fauchere, J.L.",
     "title": "Partition coefficients of amino acids and hydrophobic parameters pi of their side-chains as measured by thin-layer chromatography",
@@ -13512,7 +13512,7 @@
   },
   "PRAM820101": {
     "accession": "PRAM820101",
-    "description": "Intercept in regression analysis (Prabhakaran-Ponnuswamy, 1982) R",
+    "description": "Intercept in regression analysis (Prabhakaran-Ponnuswamy, 1982)",
     "reference": null,
     "authors": "Prabhakaran, M. and Ponnuswamy, P.K.",
     "title": "Shape and surface features of globular proteins",
@@ -13543,7 +13543,7 @@
   },
   "PRAM820102": {
     "accession": "PRAM820102",
-    "description": "Slope in regression analysis x 1.0E1 (Prabhakaran-Ponnuswamy, 1982) R",
+    "description": "Slope in regression analysis x 1.0E1 (Prabhakaran-Ponnuswamy, 1982)",
     "reference": null,
     "authors": "Prabhakaran, M. and Ponnuswamy, P.K.",
     "title": "Shape and surface features of globular proteins",
@@ -13577,7 +13577,7 @@
   },
   "PRAM820103": {
     "accession": "PRAM820103",
-    "description": "Correlation coefficient in regression analysis (Prabhakaran-Ponnuswamy, 1982) R",
+    "description": "Correlation coefficient in regression analysis (Prabhakaran-Ponnuswamy, 1982)",
     "reference": null,
     "authors": "Prabhakaran, M. and Ponnuswamy, P.K.",
     "title": "Shape and surface features of globular proteins",
@@ -15948,7 +15948,7 @@
   },
   "RACS820101": {
     "accession": "RACS820101",
-    "description": "Average relative fractional occurrence in A0(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in A0(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -15979,7 +15979,7 @@
   },
   "RACS820102": {
     "accession": "RACS820102",
-    "description": "Average relative fractional occurrence in AR(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in AR(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16010,7 +16010,7 @@
   },
   "RACS820103": {
     "accession": "RACS820103",
-    "description": "Average relative fractional occurrence in AL(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in AL(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16041,7 +16041,7 @@
   },
   "RACS820104": {
     "accession": "RACS820104",
-    "description": "Average relative fractional occurrence in EL(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in EL(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16072,7 +16072,7 @@
   },
   "RACS820105": {
     "accession": "RACS820105",
-    "description": "Average relative fractional occurrence in E0(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in E0(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16105,7 +16105,7 @@
   },
   "RACS820106": {
     "accession": "RACS820106",
-    "description": "Average relative fractional occurrence in ER(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in ER(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16138,7 +16138,7 @@
   },
   "RACS820107": {
     "accession": "RACS820107",
-    "description": "Average relative fractional occurrence in A0(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in A0(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16169,7 +16169,7 @@
   },
   "RACS820108": {
     "accession": "RACS820108",
-    "description": "Average relative fractional occurrence in AR(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in AR(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16229,7 +16229,7 @@
   },
   "RACS820109": {
     "accession": "RACS820109",
-    "description": "Average relative fractional occurrence in AL(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in AL(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16263,7 +16263,7 @@
   },
   "RACS820110": {
     "accession": "RACS820110",
-    "description": "Average relative fractional occurrence in EL(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in EL(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16299,7 +16299,7 @@
   },
   "RACS820111": {
     "accession": "RACS820111",
-    "description": "Average relative fractional occurrence in E0(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in E0(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16334,7 +16334,7 @@
   },
   "RACS820112": {
     "accession": "RACS820112",
-    "description": "Average relative fractional occurrence in ER(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Average relative fractional occurrence in ER(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16365,7 +16365,7 @@
   },
   "RACS820113": {
     "accession": "RACS820113",
-    "description": "Value of theta(i) (Rackovsky-Scheraga, 1982) R",
+    "description": "Value of theta(i) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16396,7 +16396,7 @@
   },
   "RACS820114": {
     "accession": "RACS820114",
-    "description": "Value of theta(i-1) (Rackovsky-Scheraga, 1982) R",
+    "description": "Value of theta(i-1) (Rackovsky-Scheraga, 1982)",
     "reference": null,
     "authors": "Rackovsky, S. and Scheraga, H.A.",
     "title": "Differential geometry and polymer conformation. 4. Conformational and nucleation properties of individual amino acids",
@@ -16434,7 +16434,7 @@
   },
   "RADA880101": {
     "accession": "RADA880101",
-    "description": "Transfer free energy from chx to wat (Radzicka-Wolfenden, 1988) R",
+    "description": "Transfer free energy from chx to wat (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16514,7 +16514,7 @@
   },
   "RADA880102": {
     "accession": "RADA880102",
-    "description": "Transfer free energy from oct to wat (Radzicka-Wolfenden, 1988) R",
+    "description": "Transfer free energy from oct to wat (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16581,7 +16581,7 @@
   },
   "RADA880103": {
     "accession": "RADA880103",
-    "description": "Transfer free energy from vap to chx (Radzicka-Wolfenden, 1988) R",
+    "description": "Transfer free energy from vap to chx (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16636,7 +16636,7 @@
   },
   "RADA880104": {
     "accession": "RADA880104",
-    "description": "Transfer free energy from chx to oct (Radzicka-Wolfenden, 1988) R",
+    "description": "Transfer free energy from chx to oct (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16691,7 +16691,7 @@
   },
   "RADA880105": {
     "accession": "RADA880105",
-    "description": "Transfer free energy from vap to oct (Radzicka-Wolfenden, 1988) R",
+    "description": "Transfer free energy from vap to oct (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16729,7 +16729,7 @@
   },
   "RADA880106": {
     "accession": "RADA880106",
-    "description": "Accessible surface area (Radzicka-Wolfenden, 1988) R",
+    "description": "Accessible surface area (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16779,7 +16779,7 @@
   },
   "RADA880107": {
     "accession": "RADA880107",
-    "description": "Energy transfer from out to in(95%buried) (Radzicka-Wolfenden, 1988) R",
+    "description": "Energy transfer from out to in(95%buried) (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -16841,7 +16841,7 @@
   },
   "RADA880108": {
     "accession": "RADA880108",
-    "description": "Mean polarity (Radzicka-Wolfenden, 1988) R",
+    "description": "Mean polarity (Radzicka-Wolfenden, 1988)",
     "reference": null,
     "authors": "Radzicka, A. and Wolfenden, R.",
     "title": "Comparing the polarities of the amino acids: Side-chain distribution coefficients between the vapor phase, cyclohexane, 1-octanol, and neutral aqueous solution",
@@ -18801,7 +18801,7 @@
   },
   "SUEM840101": {
     "accession": "SUEM840101",
-    "description": "Zimm-Bragg parameter s at 20 C (Sueki et al., 1984) R",
+    "description": "Zimm-Bragg parameter s at 20 C (Sueki et al., 1984)",
     "reference": null,
     "authors": "Sueki, M., Lee, S., Powers, S.P., Denton, J.B., Konishi, Y. and Scheraga, H.A.",
     "title": "Helix-coil stability constants for the naturally occurring amino acids in water. 22. Histidine parameters from random poly{(hydroxybutyl)glutamine-co-L-histidine}",
@@ -18855,7 +18855,7 @@
   },
   "SUEM840102": {
     "accession": "SUEM840102",
-    "description": "Zimm-Bragg parameter sigma x 1.0E4 (Sueki et al., 1984) R",
+    "description": "Zimm-Bragg parameter sigma x 1.0E4 (Sueki et al., 1984)",
     "reference": null,
     "authors": "Sueki, M., Lee, S., Powers, S.P., Denton, J.B., Konishi, Y. and Scheraga, H.A.",
     "title": "Helix-coil stability constants for the naturally occurring amino acids in water. 22. Histidine parameters from random poly{(hydroxybutyl)glutamine-co-L-histidine}",
@@ -19367,7 +19367,7 @@
   },
   "VASM830101": {
     "accession": "VASM830101",
-    "description": "Relative population of conformational state A (Vasquez et al., 1983) R",
+    "description": "Relative population of conformational state A (Vasquez et al., 1983)",
     "reference": null,
     "authors": "Vasquez, M., Nemethy, G. and Scheraga, H.A.",
     "title": "Computed conformational states of the 20 naturally occurring amino acid residues and of the prototype residue alpha-aminobutyric acid",
@@ -19398,7 +19398,7 @@
   },
   "VASM830102": {
     "accession": "VASM830102",
-    "description": "Relative population of conformational state C (Vasquez et al., 1983) R",
+    "description": "Relative population of conformational state C (Vasquez et al., 1983)",
     "reference": null,
     "authors": "Vasquez, M., Nemethy, G. and Scheraga, H.A.",
     "title": "Computed conformational states of the 20 naturally occurring amino acid residues and of the prototype residue alpha-aminobutyric acid",
@@ -19429,7 +19429,7 @@
   },
   "VASM830103": {
     "accession": "VASM830103",
-    "description": "Relative population of conformational state E (Vasquez et al., 1983) R",
+    "description": "Relative population of conformational state E (Vasquez et al., 1983)",
     "reference": null,
     "authors": "Vasquez, M., Nemethy, G. and Scheraga, H.A.",
     "title": "Computed conformational states of the 20 naturally occurring amino acid residues and of the prototype residue alpha-aminobutyric acid",
@@ -19460,7 +19460,7 @@
   },
   "VELV850101": {
     "accession": "VELV850101",
-    "description": "Electron-ion interaction potential (Veljkovic et al., 1985) R",
+    "description": "Electron-ion interaction potential (Veljkovic et al., 1985)",
     "reference": null,
     "authors": "Veljkovic, V., Cosic, I., Dimitrijevic, B. and Lalovic, D.",
     "title": "Is it possible to analyze DNA and protein sequences by the method of digital signal processing?",
@@ -20054,7 +20054,7 @@
   },
   "WOLS870101": {
     "accession": "WOLS870101",
-    "description": "Principal property value z1 (Wold et al., 1987) R",
+    "description": "Principal property value z1 (Wold et al., 1987)",
     "reference": null,
     "authors": "Wold, S., Eriksson, L., Hellberg, S., Jonsson, J., Sjostrom, M., Skagerberg, B. and Wikstrom, C.",
     "title": "Principal property values for six non-natural amino acids and their application to a structure-activity relationship for oxytocin peptide analogues",
@@ -20153,7 +20153,7 @@
   },
   "WOLS870102": {
     "accession": "WOLS870102",
-    "description": "Principal property value z2 (Wold et al., 1987) R",
+    "description": "Principal property value z2 (Wold et al., 1987)",
     "reference": null,
     "authors": "Wold, S., Eriksson, L., Hellberg, S., Jonsson, J., Sjostrom, M., Skagerberg, B. and Wikstrom, C.",
     "title": "Principal property values for six non-natural amino acids and their application to a structure-activity relationship for oxytocin peptide analogues",
@@ -20191,7 +20191,7 @@
   },
   "WOLS870103": {
     "accession": "WOLS870103",
-    "description": "Principal property value z3 (Wold et al., 1987) R",
+    "description": "Principal property value z3 (Wold et al., 1987)",
     "reference": null,
     "authors": "Wold, S., Eriksson, L., Hellberg, S., Jonsson, J., Sjostrom, M., Skagerberg, B. and Wikstrom, C.",
     "title": "Principal property values for six non-natural amino acids and their application to a structure-activity relationship for oxytocin peptide analogues",
@@ -20360,7 +20360,7 @@
   },
   "ZASB820101": {
     "accession": "ZASB820101",
-    "description": "Dependence of partition coefficient on ionic strength (Zaslavsky et al., 1982) R",
+    "description": "Dependence of partition coefficient on ionic strength (Zaslavsky et al., 1982)",
     "reference": null,
     "authors": "Zaslavsky, B.Yu, Mestechkina, N.M., Miheeva, L.M. and Rogozhin, S.V.",
     "title": "Measurement of relative hydrophobicity of amino acid side-chains by partition in an aqueous two-phase polymeric system: Hydrophobicity scale for non-polar and ionogenic side-chains",
@@ -29457,11 +29457,11 @@
   },
   "KARS160101": {
     "accession": "KARS160101",
-    "description": "Number of vertices (order of the graph) (Karkbara-Knisley, 2016) R",
+    "description": "Number of vertices (order of the graph) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 2.0,
@@ -29488,11 +29488,11 @@
   },
   "KARS160102": {
     "accession": "KARS160102",
-    "description": "Number of edges (size of the graph) (Karkbara-Knisley, 2016) R",
+    "description": "Number of edges (size of the graph) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29519,11 +29519,11 @@
   },
   "KARS160103": {
     "accession": "KARS160103",
-    "description": "Total weighted degree of the graph (obtained by adding all the weights of all the vertices) (Karkbara-Knisley, 2016) R",
+    "description": "Total weighted degree of the graph (obtained by adding all the weights of all the vertices) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 2.0,
@@ -29550,11 +29550,11 @@
   },
   "KARS160104": {
     "accession": "KARS160104",
-    "description": "Weighted domination number (Karkbara-Knisley, 2016) R",
+    "description": "Weighted domination number (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29581,11 +29581,11 @@
   },
   "KARS160105": {
     "accession": "KARS160105",
-    "description": "Average eccentricity (Karkbara-Knisley, 2016) R",
+    "description": "Average eccentricity (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29612,11 +29612,11 @@
   },
   "KARS160106": {
     "accession": "KARS160106",
-    "description": "Radius (minimum eccentricity) (Karkbara-Knisley, 2016) R",
+    "description": "Radius (minimum eccentricity) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29643,11 +29643,11 @@
   },
   "KARS160107": {
     "accession": "KARS160107",
-    "description": "Diameter (maximum eccentricity) (Karkbara-Knisley, 2016) R",
+    "description": "Diameter (maximum eccentricity) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29674,11 +29674,11 @@
   },
   "KARS160108": {
     "accession": "KARS160108",
-    "description": "Average weighted degree (total degree, divided by the number of vertices) (Karkbara-Knisley, 2016) R",
+    "description": "Average weighted degree (total degree, divided by the number of vertices) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29705,11 +29705,11 @@
   },
   "KARS160109": {
     "accession": "KARS160109",
-    "description": "Maximum eigenvalue of the weighted Laplacian matrix of the graph (Karkbara-Knisley, 2016) R",
+    "description": "Maximum eigenvalue of the weighted Laplacian matrix of the graph (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 2.0,
@@ -29736,11 +29736,11 @@
   },
   "KARS160110": {
     "accession": "KARS160110",
-    "description": "Minimum eigenvalue of the weighted Laplacian matrix of the graph (Karkbara-Knisley, 2016) R",
+    "description": "Minimum eigenvalue of the weighted Laplacian matrix of the graph (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 0.0,
@@ -29767,11 +29767,11 @@
   },
   "KARS160111": {
     "accession": "KARS160111",
-    "description": "Average eigenvalue of the Laplacian matrix of the the graph (Karkbara-Knisley, 2016) R",
+    "description": "Average eigenvalue of the Laplacian matrix of the the graph (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 1.0,
@@ -29798,11 +29798,11 @@
   },
   "KARS160112": {
     "accession": "KARS160112",
-    "description": "Second smallest eigenvalue of the Laplacian matrix of the graph (Karkbara-Knisley, 2016) R",
+    "description": "Second smallest eigenvalue of the Laplacian matrix of the graph (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 2.0,
@@ -29829,11 +29829,11 @@
   },
   "KARS160113": {
     "accession": "KARS160113",
-    "description": "Weighted domination number using the atomic number (Karkbara-Knisley, 2016) R",
+    "description": "Weighted domination number using the atomic number (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -29860,11 +29860,11 @@
   },
   "KARS160114": {
     "accession": "KARS160114",
-    "description": "Average weighted eccentricity based on the the atomic number (Karkbara-Knisley, 2016) R",
+    "description": "Average weighted eccentricity based on the the atomic number (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -29891,11 +29891,11 @@
   },
   "KARS160115": {
     "accession": "KARS160115",
-    "description": "Weighted radius based on the atomic number (minimum eccentricity) (Karkbara-Knisley, 2016) R",
+    "description": "Weighted radius based on the atomic number (minimum eccentricity) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -29922,11 +29922,11 @@
   },
   "KARS160116": {
     "accession": "KARS160116",
-    "description": "Weighted diameter based on the atomic number (maximum eccentricity) (Karkbara-Knisley, 2016) R",
+    "description": "Weighted diameter based on the atomic number (maximum eccentricity) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -29953,11 +29953,11 @@
   },
   "KARS160117": {
     "accession": "KARS160117",
-    "description": "Total weighted atomic number of the graph (obtained by summing all the atomic number of each of the vertices in the graph) (Karkbara-Knisley, 2016) R",
+    "description": "Total weighted atomic number of the graph (obtained by summing all the atomic number of each of the vertices in the graph) (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 12.0,
@@ -29984,11 +29984,11 @@
   },
   "KARS160118": {
     "accession": "KARS160118",
-    "description": "Average weighted atomic number or degree based on atomic number in the graph (Karkbara-Knisley, 2016) R",
+    "description": "Average weighted atomic number or degree based on atomic number in the graph (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -30015,11 +30015,11 @@
   },
   "KARS160119": {
     "accession": "KARS160119",
-    "description": "Weighted maximum eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016) R",
+    "description": "Weighted maximum eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 12.0,
@@ -30046,11 +30046,11 @@
   },
   "KARS160120": {
     "accession": "KARS160120",
-    "description": "Weighted minimum eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016) R",
+    "description": "Weighted minimum eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 0.0,
@@ -30077,11 +30077,11 @@
   },
   "KARS160121": {
     "accession": "KARS160121",
-    "description": "Weighted average eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016) R",
+    "description": "Weighted average eigenvalue based on the atomic numbers (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 6.0,
@@ -30108,11 +30108,11 @@
   },
   "KARS160122": {
     "accession": "KARS160122",
-    "description": "Weighted second smallest eigenvalue of the weighted Laplacian matrix (Karkbara-Knisley, 2016) R",
+    "description": "Weighted second smallest eigenvalue of the weighted Laplacian matrix (Karkbara-Knisley, 2016)",
     "reference": null,
     "authors": "Karkbara, S. and Knisley, D.",
     "title": "A graph-theoretic model of single point mutations in the cystic fibrosis transmembrane conductance regulator",
-    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016) C",
+    "journal": "J. Adv. Biotechnol. Vol.6, No.1, 780-786 (2016)",
     "correlations": {},
     "values": {
       "A": 0.0,

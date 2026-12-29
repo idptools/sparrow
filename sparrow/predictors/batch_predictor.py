@@ -28,9 +28,11 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 import sparrow
+from sparrow.data.amino_acids import VALID_AMINO_ACIDS
 from sparrow.data.configs import MIN_LENGTH_ALBATROSS_RE_RG
 from sparrow.predictors.devices import DEFAULT_DEVICE, full_float32_precision, resolve_device
 from sparrow.sparrow_exceptions import SparrowException
+from sparrow.tools.utilities import copy_of
 
 #: Sequences per forward pass when none is given. Larger is faster on a GPU, and
 #: changes predictions only at the networks' 32-bit precision.
@@ -53,12 +55,65 @@ _SCALED_COUNTERPARTS = {"rg": "scaled_rg", "re": "scaled_re"}
 
 # The name PARROT 2 gives the one-hot encoding (OneHotEncoder.name), which every
 # network saved by PARROT 1 reads
-_ONE_HOT_ENCODING = "onehot"
+ONE_HOT_ENCODING = "onehot"
+
+# How many of a batch's faulty sequences an error describes; the rest are counted, so
+# that a file full of them does not give an unreadable message
+_MAX_SEQUENCES_DESCRIBED = 10
+
+
+class InvalidSequenceException(SparrowException, ValueError):
+    """Raised for a sequence a network cannot read: an empty one, or one with a non-standard residue.
+
+    It is also a ``ValueError``, which is what PARROT raises for a non-standard
+    residue, so code that catches that still does.
+    """
 
 
 # ....................................................................................
 #
 #
+def check_sequences(sequences, names=None, standard_residues_only=True):
+    """Check that a network can read every sequence, before it is run on any of them.
+
+    Parameters
+    ----------
+    sequences : list of str
+        The sequences, in either case.
+    names : list or None, optional
+        What to call each sequence in the error, such as its key in a dict.
+        Default None, its position in the list, counting from 0.
+    standard_residues_only : bool, optional
+        Refuse any character but the 20 standard amino acids, as well as an
+        empty sequence. Default True.
+
+    Raises
+    ------
+    InvalidSequenceException
+        If any sequence cannot be read, naming each one and what is wrong with
+        it, for up to 10 of them.
+    """
+    if names is None:
+        names = range(len(sequences))
+
+    faults = []
+    for name, seq in zip(names, sequences):
+        if len(seq) == 0:
+            faults.append(f"sequence {name!r} is empty")
+        elif standard_residues_only:
+            non_standard = sorted(set(seq.upper()) - set(VALID_AMINO_ACIDS))
+            if non_standard:
+                faults.append(f"sequence {name!r} has non-standard residues {non_standard}")
+
+    if not faults:
+        return
+
+    described = "; ".join(faults[:_MAX_SEQUENCES_DESCRIBED])
+    if len(faults) > _MAX_SEQUENCES_DESCRIBED:
+        described += f"; and {len(faults) - _MAX_SEQUENCES_DESCRIBED} more"
+    raise InvalidSequenceException(f"Cannot predict {len(faults)} of {len(sequences)} sequences: {described}")
+
+
 def resolve_batch_algorithm(batch_algorithm):
     """The batch algorithm to use, with ``'default'`` resolved and availability checked.
 
@@ -345,6 +400,7 @@ def predict_many(
     batch_algorithm=DEFAULT_BATCH_ALGORITHM,
     show_progress_bar=False,
     device=DEFAULT_DEVICE,
+    names=None,
 ):
     """Predict many sequences with one of sparrow's networks, by name.
 
@@ -369,6 +425,9 @@ def predict_many(
         :func:`~sparrow.predictors.devices.resolve_device`). Default
         ``'auto'``: CUDA if this machine has it (the GPU ``gpuid`` names, or
         the current one), and the CPU otherwise.
+    names : list or None, optional
+        What to call each sequence in an error, as for :func:`check_sequences`.
+        Default None, its position in the list.
 
     Returns
     -------
@@ -379,8 +438,9 @@ def predict_many(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``network`` is not one of sparrow's networks, or the device asked
-        for is not valid or not on this machine.
+        If ``network`` is not one of sparrow's networks, the device asked for
+        is not valid or not on this machine, or a sequence is empty or has a
+        non-standard residue.
     """
     from sparrow.predictors import load_network_predictor
 
@@ -392,6 +452,7 @@ def predict_many(
         batch_size=batch_size,
         batch_algorithm=batch_algorithm,
         show_progress_bar=show_progress_bar,
+        names=names,
     )
 
 
@@ -425,7 +486,7 @@ def _one_hot_module(predictor, network):
     # predictor.network is PARROT 2's Predictor, which holds the network and the
     # encoding it was trained on
     parrot_predictor = predictor.network
-    if parrot_predictor.encoder.name != _ONE_HOT_ENCODING:
+    if parrot_predictor.encoder.name != ONE_HOT_ENCODING:
         raise SparrowException(
             f"The {network!r} network was trained on the {parrot_predictor.encoder.name!r} encoding, so it cannot be "
             "run on one-hot encoded sequences as prepare_model's network is. Predict with it by name instead: "
@@ -525,6 +586,41 @@ def __list2dict(protein_objs):
         return protein_objs
     else:
         raise SparrowException("Input must be one of a list or a dictionary")
+
+
+# ....................................................................................
+#
+#
+def __sequences_by_key(protein_objs):
+    """
+    Helper function that gives the sequence for each key of batch_predict's
+    input, having checked the values are all Proteins or all strings.
+
+    Parameters
+    --------------
+    protein_objs : dict
+        Input data, as __list2dict() returns it
+
+    Returns
+    -------------
+    dict
+        The same keys, in the same order, each with its sequence as a string
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the values are not all sparrow.protein.Protein objects or all strings
+
+    """
+    if all(type(value) is sparrow.protein.Protein for value in protein_objs.values()):
+        return {key: protein.sequence for key, protein in protein_objs.items()}
+
+    if all(type(value) is str for value in protein_objs.values()):
+        return dict(protein_objs)
+
+    raise SparrowException(
+        "Invalid input - must pass either a dictionary of key-values where values are sequences (str)\nor sparrow.protein.Protein objects, or a list of sequences (str) or sparrow.protein.Protein objects"
+    )
 
 
 # ....................................................................................
@@ -779,11 +875,17 @@ def batch_predict(
     network is preferable, setting safe=False will over-ride this
     option, although we do not recommend this.
 
-    Each prediction is what the network's predictor makes for one sequence -
-    for the ALBATROSS networks, the value ``Protein.predictor`` returns - from
-    the network's output for that sequence in a batch, which can differ from
-    its output for the sequence alone by about 1e-7 relative, the precision of
-    the networks' 32-bit arithmetic.
+    For sequences of 35 amino acids or more, "rg" and "re" are the networks
+    trained on Rg and Re themselves, while ``Protein.predictor``'s
+    radius_of_gyration() and end_to_end_distance() use the scaled networks at
+    every length unless told otherwise. The two typically differ by a few
+    percent. To get the values those methods return by default, ask for
+    "scaled_rg" and "scaled_re".
+
+    Each prediction is what the network's predictor makes for one sequence,
+    from the network's output for that sequence in a batch, which can differ
+    from its output for the sequence alone by about 1e-7 relative, the
+    precision of the networks' 32-bit arithmetic.
 
     Parameters
     ----------
@@ -797,8 +899,10 @@ def batch_predict(
         these, which give one value per sequence (the ALBATROSS networks) or
         one per residue:
 
-        * ``"rg"``, ``"scaled_rg"`` - the radius of gyration, in Angstroms
-        * ``"re"``, ``"scaled_re"`` - the end-to-end distance, in Angstroms
+        * ``"rg"``, ``"scaled_rg"`` - the radius of gyration, in Angstroms;
+          ``"scaled_rg"`` is what ``Protein.predictor`` uses by default
+        * ``"re"``, ``"scaled_re"`` - the end-to-end distance, in Angstroms;
+          ``"scaled_re"`` is what ``Protein.predictor`` uses by default
         * ``"asphericity"``, ``"prefactor"``, ``"scaling_exponent"``
         * ``"dssp"`` - the probability of helix, extended and coil at each
           residue, an array of shape ``(len(sequence), 3)``
@@ -808,16 +912,17 @@ def batch_predict(
         * ``"nes"``, ``"nls"``, ``"tad"`` - the probability that each residue
           is in a nuclear export signal, a nuclear import signal or a
           transactivation domain
-        * ``"pscore"`` - the phase-separation propensity of each residue, on
-          its native 0-6 scale
+        * ``"pscore"`` - the phase-separation propensity of each residue, as
+          the network predicts it, which can be negative
         * ``"ser_phosphorylation"``, ``"thr_phosphorylation"``,
           ``"tyr_phosphorylation"`` - the probability that each residue is
           phosphorylated
         * ``"plddt2"`` - the pLDDT AlphaFold2 would give each residue, 0-100
 
         The ``Protein.predictor`` methods return these, or values made from
-        them: ``pscore()`` rescales to 0-1 by default, and the phosphorylation
-        and DSSP methods apply their thresholds.
+        them: ``pscore()`` divides by 6 and clips to 0-1 by default, so a
+        negative value becomes 0, and the phosphorylation and DSSP methods
+        apply their thresholds.
 
     batch_size : int
         The batch size to use for network forward pass.
@@ -889,8 +994,10 @@ def batch_predict(
     ------
     SparrowException
         An exception is raised if the requested network is not one of the
-        available options, or the device asked for is not valid or not on
-        this machine.
+        available options, the device asked for is not valid or not on this
+        machine, the input mixes strings and Proteins, or a sequence is empty
+        or has a non-standard residue, in which case it names the keys (or list
+        positions) at fault.
     """
     from sparrow.predictors import NETWORK_PREDICTORS
 
@@ -909,9 +1016,17 @@ def batch_predict(
     resolve_batch_algorithm(batch_algorithm)
     device = resolve_device(DEFAULT_DEVICE if device is None else device, gpuid)
 
+    ## If we passed a list, convert into a dictionary where indices are integers and 0...n
+    ## such that we have unique list->dict mapping with same order preserved.
+    protein_objs = __list2dict(protein_objs)
+    sequences = __sequences_by_key(protein_objs)
+
     # if we've requested to use rg/re predictions, this function ensures short sequences are appropriately
     # dealt with (this is a recurisve function that calls batch_predict)
     if network in _SCALED_COUNTERPARTS and safe:
+        # checked here because the short sequences are run before the long ones
+        # are looked at
+        check_sequences(list(sequences.values()), names=list(sequences))
         return __short_seq_fix(
             protein_objs,
             batch_size=batch_size,
@@ -925,53 +1040,9 @@ def batch_predict(
 
     ## ------------------------------------------------------------------------------------
     ##
-    ## Homogenize input to ensure protein_objs is a dictionary
-    ##
-
-    ## If we passed a list, convert into a dictionary where indices are integers and 0...n
-    ## such that we have unique list->dict mapping with same order preserved.
-    protein_objs = __list2dict(protein_objs)
-
-    ## ------------------------------------------------------------------------------------
-    ##
-    ## Build list of sequences and mapping between sequence and one or more key values in
-    ## the input dictioanry
-    ##
-    seq2id = {}
-    if sum([1 for i in protein_objs if type(protein_objs[i]) is sparrow.protein.Protein]) == len(protein_objs):
-        ## for input dictionary, if all elements are sparrow.protein.Protein objects
-        ## extract out sequences,
-        sequence_list = [protein_obj.sequence for _, protein_obj in protein_objs.items()]
-
-        # and build mapping between sequence and 1 or more keys
-        for idx in protein_objs:
-            seq = protein_objs[idx].sequence
-
-            if seq not in seq2id:
-                seq2id[seq] = []
-            seq2id[seq].append(idx)
-
-    elif sum([1 for i in protein_objs if type(protein_objs[i]) is str]) == len(protein_objs):
-        ## if every element is a string use these as sequences
-        sequence_list = list(protein_objs.values())
-
-        # and build mapping between sequence and 1 or more keys
-        for idx in protein_objs:
-            seq = protein_objs[idx]
-
-            if seq not in seq2id:
-                seq2id[seq] = []
-            seq2id[seq].append(idx)
-
-    else:
-        raise SparrowException(
-            "Invalid input - must pass either a dictionary of key-values where values are sequences (str)\nor sparrow.protein.Protein objects, or a list of sequences (str) or sparrow.protein.Protein objects"
-        )
-
-    ## ------------------------------------------------------------------------------------
-    ##
     ## Perform prediction
     ##
+    sequence_list = list(sequences.values())
 
     # every sequence is run, in input order, as it always has been; a sequence that
     # appears twice gets the prediction from its last appearance
@@ -983,20 +1054,13 @@ def batch_predict(
         batch_algorithm=batch_algorithm,
         show_progress_bar=show_progress_bar,
         device=device,
+        names=list(sequences),
     )
     pred_dict = dict(zip(sequence_list, predictions))
 
     if return_seq2prediction:
         return pred_dict
 
-    else:
-        tmp = {}
-        for seq in seq2id:
-            for idx in seq2id[seq]:
-                tmp[idx] = [seq, pred_dict[seq]]
-
-        return_dict = {}
-        for idx in protein_objs:
-            return_dict[idx] = tmp[idx]
-
-        return return_dict
+    # a sequence given twice gets a copy each time, so changing one result in place
+    # does not change the other
+    return {idx: [seq, copy_of(pred_dict[seq])] for idx, seq in sequences.items()}

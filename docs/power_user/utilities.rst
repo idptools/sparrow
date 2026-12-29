@@ -24,9 +24,10 @@ Fetching from UniProt
 ---------------------
 
 :func:`~sparrow.tools.io.uniprot_fetch` fetches one sequence from UniProt by
-accession and returns it as a ``Protein``, or None if it cannot be fetched. It
-makes one web request, so it is for interactive use; for many sequences,
-download them from UniProt in bulk.
+accession and returns it as a ``Protein``, or None if UniProt has no sequence to
+give for it. If UniProt cannot be reached at all, it raises the ``urllib3`` error
+saying why. It makes one web request, so it is for interactive use; for many
+sequences, download them from UniProt in bulk.
 
 .. code-block:: python
 

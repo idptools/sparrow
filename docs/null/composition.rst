@@ -57,7 +57,7 @@ of the weighted background's normalizer, per residue. :math:`A` is convex, and
 its gradient is the weighted background's composition, so the minimum is
 exactly where the weighted background's composition is the sequence's, and
 there is only one. :func:`sparrow.null.tilt.fit_tilt` finds it with L-BFGS,
-which takes 14 to 34 iterations with the yeast proteome as the background.
+which takes about 5 to 20 iterations with the yeast proteome as the background.
 
 **For k-mers**, the weighted background gives the k-mer :math:`b`, with
 residues :math:`b_1 \ldots b_k`, a frequency proportional to
@@ -84,9 +84,11 @@ where :math:`h`, the right Perron eigenvector, says how much weight lies ahead
 of each run. This is a Markov chain of its own, and it spends its time at each
 run in proportion to :math:`l(c)\, h(c)`, for the left Perron eigenvector
 :math:`l` - its stationary distribution, which is what the first ``order``
-residues of a null are drawn from. Both eigenvectors come from ARPACK, through
-:func:`scipy.sparse.linalg.eigs`, over only the runs made of the sequence's
-residues.
+residues of a null are drawn from. Both eigenvectors are found by power
+iteration - multiplying a vector by the matrix until it stops changing - over
+only the runs made of the sequence's residues. It starts from the same vector
+every time, so the same sequence, background and seed always give the same
+nulls.
 
 Each null's composition made exact
 ----------------------------------
@@ -164,11 +166,41 @@ sequence's would. A residue the chain puts in long runs varies more, and inside
 a run the factor pulls against carrying it on, so a little of that residue
 moves towards the end of each null. That is the 6% at order 3 for Sup35's
 N-terminal region, whose nulls have runs of Q and N about 16 long - a good part
-of 254 residues. ``KmerBackground`` has no such effect, since it draws its
+of 254 residues. ``KmerBackground`` has no such drift, since it draws its
 blocks first and then puts them in a random order. Taking it out of
 ``MarkovBackground`` too would mean polishing each null with a Markov chain
 Monte Carlo pass, which sparrow does not do; for short sequences rich in a
 residue the background runs together, order 2 is the safer choice.
+
+The same assumption leaves both models with slightly too few repeats of one
+residue in short sequences, because repeats are what the factor pulls against.
+With only two residues, Q and A, how many a null should have can be worked out
+exactly. For sequences that are half of each, and backgrounds in which a Q is
+followed by another 60% to 90% of the time, the nulls had this many fewer than
+they should:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Residues in the sequence
+     - QQ pairs, ``MarkovBackground`` of any order
+     - QQQ blocks, ``KmerBackground(k=3)``
+   * - about 20
+     - 1-3%
+     - 11-19%
+   * - about 50
+     - 1-2%
+     - 5-8%
+   * - about 100
+     - 0.4-1.2%
+     - 3-4%
+   * - about 250
+     - 0.2-0.5%
+     - 1-2%
+
+So for a sequence much shorter than 100 residues, ``MarkovBackground`` is the
+better choice if the feature of interest depends on runs of one residue.
 
 When the weights cannot be found
 --------------------------------

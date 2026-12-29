@@ -147,6 +147,32 @@ def _reject_short_sequences(lengths: NDArray[np.int64], window_size: int) -> Non
     raise SparrowException(message)
 
 
+def _reject_undefined_windows(
+    per_window: NDArray[np.float64], undefined_value: float, index: int, n_sequences: int
+) -> None:
+    """Raise if any of one sequence's windows holds the value that marks it undefined.
+
+    The value is a marker, not a measurement, so smoothing would blend it into
+    the windows around it.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If a window is undefined, saying how many are and, in a batch, for which
+        sequence.
+    """
+    n_undefined = int(np.count_nonzero(per_window == undefined_value))
+    if n_undefined == 0:
+        return
+    message = (
+        f"Cannot smooth this profile: it is undefined ({undefined_value:g}) in {n_undefined} of its "
+        f"{per_window.size} windows. Leave smooth as None, or use a wider window."
+    )
+    if n_sequences > 1:
+        message = f"Sequence {index} of {n_sequences} in the batch: {message}"
+    raise SparrowException(message)
+
+
 # =====================================================================
 # from per-window values to a profile
 # =====================================================================
@@ -193,6 +219,7 @@ def _profiles(
     end_mode: str,
     smooth: int | None,
     score: _BlockScorer,
+    undefined_value: float | None = None,
 ) -> list[NDArray[np.float64]]:
     """Score every window of every sequence, then fill each profile's ends and smooth it.
 
@@ -210,6 +237,9 @@ def _profiles(
         Takes the residue codes of a group of equal-length sequences, shape
         ``(k, length)``, and returns their per-window values, shape ``(k,
         length - window_size + 1)``.
+    undefined_value : float or None, optional
+        The value that marks a window ``score`` is not defined for, which is not
+        smoothed. Default None, for a property defined for every window.
 
     Returns
     -------
@@ -230,6 +260,8 @@ def _profiles(
         length = codes.shape[1]
         per_window = score(codes)
         for row, index in enumerate(indices.tolist()):
+            if smooth is not None and undefined_value is not None:
+                _reject_undefined_windows(per_window[row], undefined_value, index, len(batch))
             profile = _fill_ends(per_window[row], length, window_size, end_mode)
             profiles[index] = profile if smooth is None else _smooth(profile, smooth)
     return profiles
@@ -310,6 +342,13 @@ def window_profile(
     :func:`~sparrow.properties.patterning.kappa` - and one that needs more
     arguments can be wrapped in a ``lambda``.
 
+    :func:`~sparrow.properties.patterning.kappa` is -1 for a window it is not
+    defined for: one with no positive or no negative residue, or any window
+    shorter than 6 residues. That marks the window rather than measuring it, so a
+    kappa profile holding any -1 is not smoothed but refused. A function of your
+    own that wraps :func:`~sparrow.properties.patterning.kappa_x`, which uses the
+    same marker, is not recognized, so check its profile before smoothing it.
+
     Parameters
     ----------
     sequences : str, sequence of str, or EncodedBatch
@@ -336,8 +375,8 @@ def window_profile(
     sparrow.sparrow_exceptions.SparrowException
         If a sequence is shorter than the window or contains a non-standard
         residue, an argument is invalid, the profile cannot be smoothed with
-        ``smooth``, or ``property_function`` does not return one value per
-        window.
+        ``smooth``, a kappa profile to be smoothed has undefined windows, or
+        ``property_function`` does not return one value per window.
 
     Examples
     --------
@@ -345,12 +384,17 @@ def window_profile(
     >>> window_profile("EEEEGGGGKKKK", composition.net_charge_per_residue, 4, end_mode="")[0].tolist()
     [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0]
     """
+    # local import: patterning itself imports this module
+    from sparrow.properties import patterning
+
+    is_kappa = property_function is patterning.kappa
     return _profiles(
         sequences,
         window_size,
         end_mode,
         smooth,
         lambda codes: _score_every_window(codes, property_function, window_size),
+        undefined_value=patterning.KAPPA_UNDEFINED if is_kappa else None,
     )
 
 

@@ -14,7 +14,8 @@ once, up front, and afterwards ``p.nardini.vector(...)`` is free::
 
 Input and output shapes match: pass a dict and you get a dict back with the same
 keys, pass a list and you get a list in the same order. Sequences become new
-Protein objects; Protein objects you pass in are populated in place and returned.
+Protein objects; Protein objects you pass in are populated in place and returned,
+and one that already has the result asked for is not scored again.
 
 Why this is safe to parallelize
 -------------------------------
@@ -135,6 +136,13 @@ def _run_chunk(chunk):
         ``(results, failures)`` where ``results`` is a list of
         ``(name, NardiniResult)`` for a single sequence each, and ``failures`` is
         a list of ``(name, message)``.
+
+    Raises
+    ------
+    Exception
+        Anything other than a ``SparrowException``, which is how an unscoreable
+        sequence is reported. Any other error is not about one sequence, so it is
+        not turned into a failure that the caller might skip.
     """
     from sparrow.nardini.vectors import nardini_vectors
 
@@ -143,7 +151,7 @@ def _run_chunk(chunk):
 
     try:
         result = nardini_vectors(dict(chunk), background=background, **options)
-    except Exception:
+    except SparrowException:
         # Isolate the offender: one bad sequence must not discard a whole chunk's
         # worth of work. Re-running the chunk one sequence at a time costs the
         # chunk again, but only for chunks that actually contain a failure.
@@ -151,13 +159,14 @@ def _run_chunk(chunk):
         for name, sequence in chunk:
             try:
                 single = nardini_vectors({name: sequence}, background=background, **options)
-            except Exception as exc:
+            except SparrowException as exc:
                 failures.append((name, f"{type(exc).__name__}: {exc}"))
             else:
                 results.append((name, single))
         return results, failures
 
-    return [(name, _slice(result, index)) for index, name in enumerate(result.names)], []
+    # named from the chunk, since the result's own names are always strings
+    return [(name, _slice(result, index)) for index, (name, _) in enumerate(chunk)], []
 
 
 def _slice(result, index):
@@ -180,6 +189,7 @@ def _slice(result, index):
         raw_composition=result.raw_composition[index : index + 1],
         backend=result.backend,
         null_method=result.null_method,
+        settings=result.settings,
     )
 
 
@@ -190,7 +200,8 @@ def _normalize_input(sequences):
     """Return ``(names, proteins, was_mapping)`` from any supported input.
 
     Accepts a mapping or an iterable, of sequences or Protein objects (or a mix).
-    Protein objects are kept as-is so they can be populated in place.
+    Protein objects are kept as-is so they can be populated in place. The names are a
+    mapping's own keys, whatever their type, or the positions in an iterable.
     """
     from collections.abc import Mapping
 
@@ -223,7 +234,7 @@ def _normalize_input(sequences):
                 f"Entry {key!r} is a {type(value).__name__}; nardini_proteins() "
                 "takes amino acid strings or sparrow.Protein objects."
             )
-        names.append(str(key))
+        names.append(key)
         proteins.append(protein)
 
     return names, proteins, was_mapping
@@ -308,7 +319,7 @@ def score_in_parallel(
         )
         outcomes = pool.imap_unordered(_run_chunk, chunks)
 
-    if show_progress:
+    if show_progress and chunks:
         from tqdm import tqdm
 
         outcomes = tqdm(outcomes, total=len(chunks), desc="NARDINI")
@@ -355,7 +366,9 @@ def nardini_proteins(
         Amino acid strings, :class:`~sparrow.protein.Protein` objects, or a mix.
         A mapping returns a dict keyed the same way; anything else returns a list
         in input order. Protein objects are populated in place and returned;
-        strings become new Protein objects.
+        strings become new Protein objects. A Protein that already has the result
+        for these options keeps it, so its scrambles are not repeated and a value
+        you have already read does not change.
     background : str, NardiniBackground, os.PathLike, or None, optional
         Reference set for the compositional half. Defaults to ``'human'``, the
         same default as :attr:`~sparrow.protein.Protein.nardini`, so that a later
@@ -405,7 +418,8 @@ def nardini_proteins(
         or one too short for the window. ``'raise'`` (default) propagates.
         ``'skip'`` omits it from the returned collection and warns with a summary,
         which is usually what you want for a real proteome where a handful of
-        entries are malformed and the run takes hours.
+        entries are malformed and the run takes hours. It applies to sequences
+        only: an option that is not valid always raises, before anything is scored.
 
     Returns
     -------
@@ -418,8 +432,8 @@ def nardini_proteins(
     ------
     sparrow.sparrow_exceptions.SparrowException
         If the input is empty or holds something that is neither a sequence nor a
-        Protein, if ``on_error`` is not recognized, or - with ``on_error='raise'``
-        - if any sequence cannot be scored.
+        Protein, if ``on_error`` or any other option is not valid, or - with
+        ``on_error='raise'`` - if any sequence cannot be scored.
 
     Warns
     -----
@@ -464,10 +478,18 @@ def nardini_proteins(
     # resolve the background once, here: workers get a small pickled object
     # rather than each re-reading a file or re-deriving a species key
     from sparrow.nardini.protein_interface import resolve_background
+    from sparrow.nardini.vectors import _check_options
 
     resolved_background = resolve_background(background)
+    _check_options(resolved_background, num_scrambles, typeset, blob_size, backend, null_method)
 
-    pairs = [(name, protein.sequence) for name, protein in zip(names, proteins)]
+    # Scored by position rather than under the caller's keys, because names become
+    # strings on the way and keys such as 1 and "1" would then share one result
+    pairs = [
+        (position, protein.sequence)
+        for position, protein in enumerate(proteins)
+        if protein.nardini._find(background=background, **options) is None
+    ]
 
     computed, failures = score_in_parallel(
         pairs,
@@ -480,34 +502,30 @@ def nardini_proteins(
     )
 
     if failures and on_error == "raise":
-        name, message = failures[0]
+        position, message = failures[0]
         raise SparrowException(
-            f"Could not compute a NARDINI+ vector for {name!r}: {message}. "
-            f"{len(failures)} of {len(pairs)} sequences failed. Pass "
-            "on_error='skip' to drop them and keep the rest."
+            f"Could not compute a NARDINI+ vector for {names[position]!r}: {message}. "
+            f"{len(failures)} of {len(proteins)} sequences failed. "
+            "nardini_proteins(..., on_error='skip') drops them and keeps the rest."
         )
 
     if failures:
-        listed = ", ".join(repr(name) for name, _ in failures[:5])
+        listed = ", ".join(repr(names[position]) for position, _ in failures[:5])
         if len(failures) > 5:
             listed += ", ..."
         warnings.warn(
-            f"Skipped {len(failures)} of {len(pairs)} sequences that could not be "
+            f"Skipped {len(failures)} of {len(proteins)} sequences that could not be "
             f"scored ({listed}). The first failure was: {failures[0][1]}",
             SparrowWarning,
             stacklevel=2,
         )
 
-    # attach the results, then hand back the same shape we were given
-    kept_names, kept_proteins = [], []
-    for name, protein in zip(names, proteins):
-        result = computed.get(name)
-        if result is None:
-            continue
-        protein.nardini._store(result, background=background, **options)
-        kept_names.append(name)
-        kept_proteins.append(protein)
+    for position, result in computed.items():
+        proteins[position].nardini._store(result, background=background, **options)
 
+    # hand back the same shape we were given, without the sequences that failed
+    failed = {position for position, _ in failures}
+    kept = [position for position in range(len(proteins)) if position not in failed]
     if was_mapping:
-        return dict(zip(kept_names, kept_proteins))
-    return kept_proteins
+        return {names[position]: proteins[position] for position in kept}
+    return [proteins[position] for position in kept]

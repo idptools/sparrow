@@ -22,7 +22,7 @@ background: it is an empirical null, made from the sequence alone.
    # ['EKKDDQEEEKRRQQQSGGMEEKKSSSTRDDDESEKEKKKTTD']
 
    BlockShuffle(k=[2, 3]).generate(sequence, seed=1)
-   # ['TTSGGEEKEKSSTDDDMEEKKSKKDDEEKEDESQQKKQQRRR']
+   # ['STTGGKEEQESSTDMRRDKKKKKEESSEEEDDDDQEKKQQKR']
 
 The option
 ----------
@@ -124,14 +124,15 @@ blocks for any length and sizes.
 
 **Where the cuts fall.** Cutting from the first residue every time would keep
 the same pairs in every null - with ``k=2``, always residues 1 and 2, 3 and 4,
-and so on, and never 2 and 3. So for each null the blocks are put in a random
-order, and the cuts are then moved along by a random number of residues within
-the first block, with what that cuts off its start becoming a block at the
-end. Every pair of neighbours is then as likely as any other to be kept: with
-``k=2``, the pairs 1-2, 3-4, ... half the time, and 2-3, 4-5, ... the other
-half, with a block of one residue at either end. The price is that the
-sequence's first and last residues are in shorter blocks more often than the
-rest - on their own half the time, with ``k=2``.
+and so on, and never 2 and 3. So for each null the blocks are laid round a
+circle in a random order, and the circle is opened at a random residue to give
+the sequence. If it opens inside a block, that block becomes two shorter ones,
+one at each end. Every pair of neighbours is then as likely as any other to be
+kept, whatever the length and the sizes of the blocks: with ``k=2``, the pairs
+1-2, 3-4, ... half the time, and 2-3, 4-5, ... the other half, with a block of
+one residue at either end. The price is that the sequence's first and last
+residues are in shorter blocks more often than the rest - on their own half the
+time, with ``k=2``.
 
 When it refuses
 ---------------
@@ -146,8 +147,9 @@ given twice - raises when the model is made.
 Speed
 -----
 
-A null of a 254-residue sequence takes about 0.1 ms, so a million nulls take
-under two minutes.
+A null of a 254-residue sequence takes about 0.1 ms with ``k=3`` and 0.2 ms with
+``k=1``, which has the most blocks to move, so a million nulls take two to four
+minutes.
 
 When to use it
 --------------

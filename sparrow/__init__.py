@@ -4,9 +4,12 @@ Next generation package for sequence parameter calculation
 """
 
 import os
+import warnings
 from typing import Any
 
 # Add imports here
+from sparrow._install_check import other_sparrow_message
+from sparrow.sparrow_exceptions import SparrowWarning
 from sparrow.tools import io
 from sparrow.tools.utilities import warn_renamed
 from sparrow.protein import Protein
@@ -24,6 +27,11 @@ if os.getenv("READTHEDOCS") == "True" and not os.path.isfile("../sparrow/_versio
     __version__ = versioningit.get_version("../")
 else:
     from ._version import __version__
+
+# an old copy of sparrow, or the unrelated package of that name, shares this folder
+_other_sparrow = other_sparrow_message()
+if _other_sparrow is not None:
+    warnings.warn(_other_sparrow, SparrowWarning, stacklevel=2)
 
 # code that allows access to the data directory
 _ROOT = os.path.abspath(os.path.dirname(__file__))

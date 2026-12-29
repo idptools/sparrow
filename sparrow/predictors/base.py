@@ -31,6 +31,8 @@ from parrot import encode_sequence
 from sparrow.predictors.batch_predictor import (
     DEFAULT_BATCH_ALGORITHM,
     DEFAULT_BATCH_SIZE,
+    ONE_HOT_ENCODING,
+    check_sequences,
     resolve_batch_algorithm,
     run_network,
 )
@@ -188,6 +190,7 @@ class BaseNetworkPredictor:
         batch_size=DEFAULT_BATCH_SIZE,
         batch_algorithm=DEFAULT_BATCH_ALGORITHM,
         show_progress_bar=False,
+        names=None,
     ):
         """The prediction for each of many sequences, running the network in batches.
 
@@ -213,6 +216,10 @@ class BaseNetworkPredictor:
             its own way, so there it is only checked.
         show_progress_bar : bool, optional
             Show progress over the batches. Default False.
+        names : list or None, optional
+            What to call each sequence in an error, as for
+            :func:`~sparrow.predictors.batch_predictor.check_sequences`.
+            Default None, its position in the list.
 
         Returns
         -------
@@ -222,9 +229,11 @@ class BaseNetworkPredictor:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If the batch algorithm is not valid.
+            If the batch algorithm is not valid, or a sequence is empty or has
+            a non-standard residue.
         """
         network_inputs = [self._network_input(seq) for seq in sequences]
+        self._check_network_inputs(network_inputs, names)
 
         if self.saved_by_parrot2:
             # checked so a bad value fails the same way whichever PARROT saved the network
@@ -244,6 +253,27 @@ class BaseNetworkPredictor:
             )
         return [self._from_raw(seq, output) for seq, output in zip(sequences, outputs)]
 
+    def _check_network_inputs(self, network_inputs, names=None):
+        """Check that this network can read every sequence, before it is run on one or on many.
+
+        Parameters
+        ----------
+        network_inputs : list of str
+            The sequences, as :meth:`_network_input` gives them.
+        names : list or None, optional
+            As for :func:`~sparrow.predictors.batch_predictor.check_sequences`.
+
+        Raises
+        ------
+        sparrow.predictors.batch_predictor.InvalidSequenceException
+            If a sequence is empty, or has a non-standard residue that the
+            network has no encoding for.
+        """
+        # a PARROT 2 network can be trained on an encoding other than one-hot, which
+        # may cover more than the standard residues, so PARROT checks those itself
+        one_hot = not self.saved_by_parrot2 or self.network.encoder.name == ONE_HOT_ENCODING
+        check_sequences(network_inputs, names, standard_residues_only=one_hot)
+
     def _raw_predict(self, seq):
         """Run a PARROT 1 network forward pass and return the raw numpy output.
 
@@ -262,13 +292,15 @@ class BaseNetworkPredictor:
         ------
         sparrow.sparrow_exceptions.SparrowException
             If the network was saved by PARROT 2, which may not take one-hot
-            input; use ``_predict`` for it.
+            input (use ``_predict`` for it), or the sequence is empty or has a
+            non-standard residue.
         """
         if self.saved_by_parrot2:
             raise SparrowException(
                 f"{type(self).__name__} loads a network saved by PARROT 2: use _predict(seq), which encodes the "
                 "sequence as the network was trained to expect"
             )
+        self._check_network_inputs([seq])
         seq = seq.upper()
         seq_vector = encode_sequence.one_hot(seq)
         seq_vector = seq_vector.view(1, len(seq_vector), -1)
@@ -296,11 +328,13 @@ class BaseNetworkPredictor:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If the network was saved by PARROT 1; use ``_raw_predict`` for it.
+            If the network was saved by PARROT 1 (use ``_raw_predict`` for it),
+            or the sequence is empty or has a residue the network cannot read.
         """
         if not self.saved_by_parrot2:
             raise SparrowException(
                 f"{type(self).__name__} loads a network saved by PARROT 1: use _raw_predict(seq), which returns "
                 "its raw output"
             )
+        self._check_network_inputs([seq])
         return self.network.predict(seq)

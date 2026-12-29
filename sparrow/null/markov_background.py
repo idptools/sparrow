@@ -62,7 +62,7 @@ be finished.
 The nulls of a sequence are built together, one residue of every null at a
 time, which is what makes many of them quick to make. Finding the chain for a
 sequence takes longer: with the yeast proteome as the background, about
-0.05 s from its 3-mers (order 2) and 0.3 s from its 4-mers (order 3).
+0.05 s from its 3-mers (order 2) and 0.2 to 1 s from its 4-mers (order 3).
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse
-import scipy.sparse.linalg
+import scipy.sparse.csgraph
 from numpy.typing import NDArray
 
 from sparrow.null.base import NullModel
@@ -86,13 +86,27 @@ __all__ = ["MAX_ORDER", "MarkovBackground"]
 #: it, from the background's 4-mers (see :data:`sparrow.null.kmers.MAX_KMER_SIZE`).
 MAX_ORDER = MAX_KMER_SIZE - 1
 
-# How closely ARPACK finds the Perron eigenvectors, relative to the
-# eigenvalue. The tilt they give is only needed to TILT_TOLERANCE, far coarser.
+# How closely the Perron eigenvectors are found: a step that changes one, scaled
+# to sum to 1, by less than this in all is the last. The tilt they give is only
+# needed to TILT_TOLERANCE, far coarser.
 _EIGEN_TOLERANCE = 1e-10
 
-# ARPACK needs at least this many states to find one eigenvector; fewer are
-# solved densely
-_SMALLEST_SPARSE_PROBLEM = 3
+# The most steps of power iteration allowed for each eigenvector. With the yeast
+# proteome as the background, it takes about 20 at order 2 and 40 at order 3.
+# Only a background too small to join its runs up into one chain needs this many,
+# and the tilt then warns if the answer is not close enough.
+_MAX_POWER_STEPS = 500
+
+# How much of the vector each step keeps. A chain that can only go round in a
+# cycle would otherwise go round it for ever, and not settle.
+_KEPT_EACH_STEP = 0.1
+
+# how many steps of power iteration come between extrapolations: enough for one
+# eigenvector to be left as the slowest to go
+_STEPS_PER_EXTRAPOLATION = 8
+
+# the smallest part of itself any entry of the vector is left with by an extrapolation
+_SMALLEST_PART_KEPT = 0.1
 
 
 class MarkovBackground(NullModel):
@@ -173,7 +187,8 @@ class MarkovBackground(NullModel):
         ------
         sparrow.sparrow_exceptions.SparrowException
             If the sequence has a residue the background never has, or is
-            shorter than the chain's order.
+            shorter than the chain's order, or the background never has its
+            residues in runs that a chain can start from and go on through.
         """
         length = len(codes)
         if length < self.order:
@@ -283,6 +298,12 @@ def _conditioned_chain(
     stationary : numpy.ndarray
         The fraction of its time the conditioned chain spends at each of those
         runs: the product of the tilted chain's left and right eigenvectors.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the background never has the sequence's residues follow one another
+        in a way that can go on.
     """
     present = np.flatnonzero(composition)
     target = composition[present] / composition.sum()
@@ -298,8 +319,7 @@ def _conditioned_chain(
     rows, columns = np.nonzero(after)
     next_runs = (rows % (states // len(present))) * len(present) + columns
     chances = after[rows, columns]
-
-    vectors: dict[str, NDArray[np.float64]] = {}
+    _check_the_chain_can_go_on(rows, next_runs, states)
 
     def tilted_steps(
         log_tilt: NDArray[np.float64],
@@ -310,7 +330,7 @@ def _conditioned_chain(
         largest = float(np.max(log_tilt))
         steps = chances * np.exp(log_tilt[columns] - largest)
         matrix = scipy.sparse.csr_matrix((steps, (rows, next_runs)), shape=(states, states))
-        root, right, left = _perron(matrix, vectors)
+        root, right, left = _perron(matrix)
         return np.log(root) + largest, steps * right[next_runs], right, left
 
     def log_normalizer(log_tilt: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:
@@ -328,6 +348,33 @@ def _conditioned_chain(
     chain[runs[rows], present[columns]] = ahead / target[columns]
     stationary = left * right
     return chain, runs, stationary / stationary.sum()
+
+
+def _check_the_chain_can_go_on(rows: NDArray[np.int64], next_runs: NDArray[np.int64], states: int) -> None:
+    """Check that some path through the runs can be followed for ever, and so that there is a chain to condition.
+
+    That takes a run that the chain can come back to: one that can follow
+    itself, or a group of runs that each lead to all the others.
+
+    Parameters
+    ----------
+    rows, next_runs : numpy.ndarray
+        The run each possible step starts from, and the run it goes to.
+    states : int
+        How many runs there are.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If every path through the runs comes to an end.
+    """
+    steps = scipy.sparse.csr_matrix((np.ones(len(rows)), (rows, next_runs)), shape=(states, states))
+    groups, _ = scipy.sparse.csgraph.connected_components(steps, directed=True, connection="strong")
+    if groups == states and not np.any(rows == next_runs):
+        raise SparrowException(
+            "The background never has the sequence's residues follow one another in a way that can go on, "
+            "so there is no Markov chain through them to draw a null from; use a lower order or a larger background."
+        )
 
 
 def _first_run_chances(
@@ -355,6 +402,12 @@ def _first_run_chances(
     -------
     numpy.ndarray
         The chance of each run, summing to 1.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the sequence does not have the residues for any run the chain
+        spends its time in.
     """
     residues = kmer_residues(runs, run_length)
     fractions = composition / composition.sum()
@@ -366,6 +419,13 @@ def _first_run_chances(
         earlier = np.count_nonzero(residues[:, :position] == residues[:, [position]], axis=1)
         ways *= np.clip(composition[residues[:, position]] - earlier, 0, None) / fractions[residues[:, position]]
 
+    # a run the chain never comes back to still has a trace of its time, left by
+    # the rounding of the eigenvectors, which is not a reason to start from it
+    if stationary[ways > 0].sum() <= _EIGEN_TOLERANCE:
+        raise SparrowException(
+            f"Every run of {run_length} residues that the background's Markov chain keeps to needs more of some residue "
+            "than the sequence has, so there is none to start a null from; use a lower order or a larger background."
+        )
     chances = stationary * ways
     return chances / chances.sum()
 
@@ -395,65 +455,76 @@ def _runs_of(residues: NDArray[np.int64], run_length: int) -> NDArray[np.int64]:
 
 
 def _perron(
-    matrix: scipy.sparse.csr_matrix, vectors: dict[str, NDArray[np.float64]]
+    matrix: scipy.sparse.csr_matrix,
 ) -> tuple[float, NDArray[np.float64], NDArray[np.float64]]:
     """The Perron root of a non-negative matrix, and its right and left eigenvectors.
 
     Parameters
     ----------
     matrix : scipy.sparse.csr_matrix
-        Square and non-negative.
-    vectors : dict
-        The eigenvectors found last time for a similar matrix, under
-        ``"right"`` and ``"left"``, to start from; updated with these ones.
+        Square and non-negative, with a positive Perron root.
 
     Returns
     -------
     root : float
         The largest real eigenvalue.
     right, left : numpy.ndarray
-        Its eigenvectors, non-negative.
-
-    Raises
-    ------
-    sparrow.sparrow_exceptions.SparrowException
-        If ARPACK cannot find them.
+        Its eigenvectors, non-negative and summing to 1.
     """
-    if matrix.shape[0] < _SMALLEST_SPARSE_PROBLEM:
-        dense = matrix.toarray()
-        right_values, right_vectors = np.linalg.eig(dense)
-        left_values, left_vectors = np.linalg.eig(dense.T)
-        root = float(right_values.real.max())
-        right = right_vectors[:, np.argmax(right_values.real)]
-        left = left_vectors[:, np.argmax(left_values.real)]
-    else:
-        try:
-            values, right_vectors = scipy.sparse.linalg.eigs(
-                matrix, k=1, which="LR", tol=_EIGEN_TOLERANCE, v0=vectors.get("right")
-            )
-            _, left_vectors = scipy.sparse.linalg.eigs(
-                matrix.T.tocsr(), k=1, which="LR", tol=_EIGEN_TOLERANCE, v0=vectors.get("left")
-            )
-        except scipy.sparse.linalg.ArpackNoConvergence as error:
-            raise SparrowException(
-                "Could not find the Markov chain conditioned on the sequence's composition: the eigenvector "
-                "search did not converge."
-            ) from error
-        root = float(values[0].real)
-        right, left = right_vectors[:, 0], left_vectors[:, 0]
+    right = _leading_eigenvector(matrix)
+    left = _leading_eigenvector(matrix.T.tocsr())
 
-    # with no way through the runs that can go on, there is no chain to condition
-    if root <= 0:
-        raise SparrowException(
-            "The background never has the sequence's residues follow one another in a way that can go on, "
-            "so there is no Markov chain through them to draw a null from; use a lower order or a larger background."
-        )
+    # the eigenvector sums to 1, so what the matrix makes of it sums to the root
+    root = float((matrix @ right).sum())
+    return root, right, left
 
-    # an eigenvector comes back with an arbitrary sign or phase; the Perron one
-    # is non-negative
-    vectors["right"] = np.abs(right.real)
-    vectors["left"] = np.abs(left.real)
-    return root, vectors["right"], vectors["left"]
+
+def _leading_eigenvector(matrix: scipy.sparse.csr_matrix) -> NDArray[np.float64]:
+    """The eigenvector of a non-negative matrix's largest eigenvalue, by power iteration.
+
+    Multiplying a vector by the matrix again and again leaves only this
+    eigenvector, since every other one shrinks next to it. The slowest of the
+    others shrinks by about the same factor each step, so every few steps
+    what is left of it is estimated from that factor and taken off at once
+    (Aitken's extrapolation), which takes several times fewer steps. Nothing is
+    left to chance, so the same matrix always gives the same vector.
+
+    Parameters
+    ----------
+    matrix : scipy.sparse.csr_matrix
+        Square and non-negative, with a positive largest eigenvalue.
+
+    Returns
+    -------
+    numpy.ndarray
+        The eigenvector, non-negative and summing to 1. After
+        :data:`_MAX_POWER_STEPS` it is returned as close as it has come.
+    """
+    vector = np.full(matrix.shape[0], 1 / matrix.shape[0])
+    last_change = np.zeros_like(vector)
+
+    for step in range(1, _MAX_POWER_STEPS + 1):
+        ahead = matrix @ vector
+        ahead += _KEPT_EACH_STEP * ahead.sum() * vector
+        ahead /= ahead.sum()
+
+        change = ahead - vector
+        vector = ahead
+        if np.abs(change).sum() < _EIGEN_TOLERANCE:
+            break
+
+        if step % _STEPS_PER_EXTRAPOLATION == 0:
+            # the factor the change shrank by, negative if it also changed sign
+            shrinkage = float(change @ last_change) / float(last_change @ last_change)
+            if abs(shrinkage) < 1:
+                extrapolated = vector + change * shrinkage / (1 - shrinkage)
+                # an entry that reached 0 could never grow again, so an
+                # extrapolation that goes too far is held short of it
+                vector = np.maximum(extrapolated, _SMALLEST_PART_KEPT * vector)
+                vector /= vector.sum()
+        last_change = change
+
+    return vector
 
 
 def _weights(

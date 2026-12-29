@@ -60,7 +60,7 @@ Inverse-weighted distance -- plain, and weighted by the local net charge:
    acidic = iwd(sequences, ["D", "E"])
    acidic_z = iwd_zscore(sequences, ["D", "E"])  # exact permutation moments
    negative = iwd_charged_weighted(sequences, "-")
-   mixing = bivariate_iwd_charged_weighted(sequences)
+   opposite_blocks = bivariate_iwd_charged_weighted(sequences)  # high: opposite blocks close together
 
 Charge and hydropathy decoration:
 
@@ -126,9 +126,18 @@ Interpretation and Edge Cases
   windows to average.
 * ``window_size`` must be at least 2 for ``kappa_x`` and ``patterning_percentile``,
   and ``patterning_percentile`` rejects any sequence shorter than the window.
-* For ``kappa_x``, use ``flatten=True`` if you want values capped at 1.
+* ``kappa_x`` caps values at 1, as ``compute_kappa_x`` does; use ``flatten=False``
+  if you want the uncapped values.
 * The charge-weighted IWDs need sequences at least as long as their NCPR window
   (8 by default).
+* ``bivariate_iwd_charged_weighted`` is high when blocks of opposite charge lie
+  close together and near 0 when the charges are well mixed, because it weights
+  each pair by its difference in local NCPR, which cancels in a mixed sequence.
+  The sum over pairs is divided by the number of negative residues, so swapping
+  the two charges changes it unless there are as many of each.
+* ``patterning_percentile`` counts a shuffle whose delta equals the sequence's own
+  as no larger. A group with only a few residues has few possible values of
+  delta, so many shuffles tie.
 * ``shd`` reads its scale character by character, so it works for any alphabet
   the scale covers; the SHD paper's own checks use binary ``'0'``/``'1'``
   sequences.

@@ -1,6 +1,10 @@
+import copy
+import pickle
+
 import pytest
 
 from sparrow.protein import Protein
+from sparrow.sequence_analysis import plugins
 from sparrow.sequence_analysis.plugins import BasePlugin
 
 
@@ -68,3 +72,27 @@ def test_base_plugin_initialization(protein):
 def test_base_plugin_abstract_method(protein):
     with pytest.raises(TypeError):
         BasePlugin(protein)
+
+
+@pytest.mark.parametrize(
+    "copy_protein", [copy.copy, copy.deepcopy, lambda protein: pickle.loads(pickle.dumps(protein))]
+)
+def test_a_protein_can_be_copied_and_pickled_after_its_plugins_are_used(protein, copy_protein):
+    double_fcr = protein.plugin.MultiplicativeFCR()
+    copied = copy_protein(protein)
+    assert copied.sequence == protein.sequence
+    assert copied.plugin.MultiplicativeFCR() == double_fcr
+    assert copied.plugin.MultiplicativeFCR(factor=3.0) == pytest.approx(3.0 * protein.FCR)
+
+
+@pytest.mark.parametrize("name", ["__name__", "_repr_html_", "_missing", "annotations", "BasePlugin", "NoSuchPlugin"])
+def test_a_name_that_is_not_a_plugin_is_not_an_attribute(protein, name):
+    assert not hasattr(protein.plugin, name)
+
+
+def test_a_package_the_plugins_need_is_named_when_missing(protein, tmp_path, monkeypatch):
+    (tmp_path / "plugins_needing_a_package.py").write_text("import a_package_nobody_has\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.setattr(plugins, "_CONTRIBUTED_MODULE", "plugins_needing_a_package")
+    with pytest.raises(ModuleNotFoundError, match="needs 'a_package_nobody_has'"):
+        protein.plugin

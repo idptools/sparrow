@@ -137,16 +137,20 @@ summaries are common:
 
    observed = kappa([sequence])[0]
    null_kappas = kappa(nulls)
+   tolerance = 1e-9      # a null that ties with the sequence can differ from it by rounding
 
-   percentile = np.mean(null_kappas <= observed)
+   percentile = np.mean(null_kappas <= observed + tolerance)
    z_score = (observed - null_kappas.mean()) / null_kappas.std()
-   p_value = (1 + np.sum(null_kappas >= observed)) / (1 + len(nulls))
+   p_value = (1 + np.sum(null_kappas >= observed - tolerance)) / (1 + len(nulls))
 
 The z-score is only as good as the nulls' spread is close to a normal
 distribution; the percentile and p-value assume nothing about it. A feature
 that takes few values - a count of motifs, say - often ties with many of its
 nulls, so it is worth counting the nulls equal to the sequence apart from
-those below it.
+those below it. A short sequence ties with its nulls more often too, since it
+has fewer arrangements. The same value, added up in a different order for each
+null, can come out different in the last decimal place, so compare with a small
+tolerance, as here, or some of the ties are missed.
 
 A feature of the composition alone is the same in every null, since every null
 has the sequence's composition: the fraction of charged residues, the net

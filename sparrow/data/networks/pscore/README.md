@@ -1,6 +1,6 @@
 # PScore (`networks/pscore`)
 
-The network that predicts, for each residue, its PScore, the phase-separation propensity score of Vernon et al. (*eLife* 2018), on PScore's native 0-6 scale.
+The network that predicts, for each residue, its PScore, the phase-separation propensity score of Vernon et al. (*eLife* 2018), which can be negative.
 
 ## Files and how sparrow uses them
 

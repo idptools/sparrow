@@ -41,7 +41,9 @@ as ``result.backend``, beside the null method as ``result.null_method``. Values 
 different backends are **not comparable** -
 they are different quantities on different scales - so the recorded backend is
 what stops them being mixed: GIN assignment refuses a vector whose backend or null
-method does not match the centroids it is being assigned against.
+method does not match the centroids it is being assigned against. The typeset, window
+size and abundance threshold are recorded and checked in the same way, as
+``result.settings``.
 """
 
 import hashlib
@@ -54,12 +56,14 @@ from sparrow.nardini.composition import (
     COMPOSITION_FEATURE_NAMES,
     composition_matrix,
 )
-from sparrow.nardini.groups import DEFAULT_TYPESET, patterning_feature_names
+from sparrow.nardini.groups import DEFAULT_TYPESET, patterning_feature_names, resolve_typeset
 from sparrow.nardini.patterning import (
     DEFAULT_BACKEND,
     DEFAULT_BLOB_SIZE,
     DEFAULT_MIN_FRACTION,
+    check_blob_size,
     patterning_zscores,
+    recorded_settings,
     resolve_backend,
     resolve_null_method,
 )
@@ -100,6 +104,12 @@ class NardiniResult:
         The patterning statistic these z-scores were computed with. Recorded
         because the numbers are not comparable across backends, and because GIN
         cluster assignment requires ``'nardini'``.
+    null_method : str
+        How the null mean and variance were found, ``'analytical'`` or ``'scramble'``.
+    settings : dict or None
+        The ``typeset``, ``min_fraction`` and (for ``'nardini'``) ``blob_size`` the
+        patterning features were computed with, which GIN cluster assignment checks.
+        None if they were not recorded.
     """
 
     def __init__(
@@ -114,6 +124,7 @@ class NardiniResult:
         raw_composition,
         backend=DEFAULT_BACKEND,
         null_method=None,
+        settings=None,
     ):
         self.names = tuple(names)
         self.sequences = tuple(sequences)
@@ -125,6 +136,7 @@ class NardiniResult:
         self.raw_composition = raw_composition
         self.null_method = resolve_null_method(null_method)
         self.backend = backend
+        self.settings = None if settings is None else dict(settings)
 
     # .................................................................
     #
@@ -275,9 +287,10 @@ class NardiniResult:
         """Assign these sequences to their nearest GIN cluster.
 
         Convenience wrapper over
-        :func:`sparrow.nardini.gin.assign_gin_clusters`. Requires that this result
-        was computed with a compositional background, since GIN needs the full
-        90-feature vector.
+        :func:`sparrow.nardini.gin.assign_gin_clusters`. The bundled references need
+        the full 90-feature vector, so this result must have been computed with a
+        compositional background. A reference you built from patterning features
+        alone takes a result without one.
 
         Parameters
         ----------
@@ -296,8 +309,8 @@ class NardiniResult:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If this result has no compositional block, or its backend or null
-            method is not the reference's.
+            If this result has no compositional block and the reference does, or if
+            its backend, null method or settings are not the reference's.
 
         Examples
         --------
@@ -482,7 +495,50 @@ def _parallel_vectors(
         raw_composition=np.vstack([r.raw_composition for r in ordered]),
         backend=first.backend,
         null_method=first.null_method,
+        settings=first.settings,
     )
+
+
+def _check_options(background, num_scrambles, typeset, blob_size, backend, null_method):
+    """Check every option that can be judged without looking at a sequence.
+
+    Shared by :func:`nardini_vectors` and
+    :func:`sparrow.nardini.batch.nardini_proteins`. The latter can be told to skip
+    sequences it cannot score, so a mistaken option has to be caught before any
+    sequence is, or every sequence would be skipped for it.
+
+    Parameters
+    ----------
+    background : NardiniBackground or None
+        Compositional background, already loaded.
+    num_scrambles, typeset, blob_size, backend, null_method
+        As for :func:`nardini_vectors`.
+
+    Returns
+    -------
+    tuple of str
+        The canonical ``(backend, null_method)``.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If an option is not valid.
+    ValueError
+        If a custom ``typeset`` is not an exact partition of the standard residues.
+    """
+    backend = resolve_backend(backend)
+    null_method = resolve_null_method(null_method, num_scrambles)
+    resolve_typeset(typeset)
+    check_blob_size(blob_size, backend)
+
+    if background is not None and tuple(background.feature_names) != COMPOSITION_FEATURE_NAMES:
+        raise SparrowException(
+            "The supplied background does not describe sparrow's NARDINI "
+            f"compositional features (expected {len(COMPOSITION_FEATURE_NAMES)} "
+            f"features, got {len(background.feature_names)}). Rebuild it with "
+            "sparrow.nardini.build_background()."
+        )
+    return backend, null_method
 
 
 def nardini_vectors(
@@ -586,9 +642,9 @@ def nardini_vectors(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If no sequences were supplied, if a sequence is shorter than
-        ``blob_size`` or contains non-standard residues, or if ``background``
-        does not match the compositional feature set.
+        If no sequences were supplied, if a sequence is empty, contains
+        non-standard residues or (for ``'nardini'``) is shorter than ``blob_size``,
+        or if ``background`` does not match the compositional feature set.
 
     See Also
     --------
@@ -629,20 +685,10 @@ def nardini_vectors(
                 "e.g. nardini_vectors({'IDR1': 'MEEK...'}, background=bg)."
             )
 
-    backend = resolve_backend(backend)
-    null_method = resolve_null_method(null_method, num_scrambles)
-
     if isinstance(background, (str, os.PathLike)):
         background = NardiniBackground.load(background)
 
-    if background is not None:
-        if tuple(background.feature_names) != COMPOSITION_FEATURE_NAMES:
-            raise SparrowException(
-                "The supplied background does not describe sparrow's NARDINI "
-                f"compositional features (expected {len(COMPOSITION_FEATURE_NAMES)} "
-                f"features, got {len(background.feature_names)}). Rebuild it with "
-                "sparrow.nardini.build_background()."
-            )
+    backend, null_method = _check_options(background, num_scrambles, typeset, blob_size, backend, null_method)
 
     _reject_unknown_kwargs(
         read_fasta_kwargs,
@@ -742,4 +788,5 @@ def nardini_vectors(
         raw_composition=comp_raw,
         backend=backend,
         null_method=null_method,
+        settings=recorded_settings(backend, typeset, blob_size, min_fraction),
     )

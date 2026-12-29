@@ -13,6 +13,7 @@ import warnings
 import numpy as np
 import pytest
 
+import sparrow.nardini.batch
 from sparrow import Protein
 from sparrow.nardini import load_reference_background, nardini_proteins, nardini_vectors
 from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
@@ -61,6 +62,25 @@ def test_dict_in_dict_out(small):
     assert list(out) == list(small)
     assert all(isinstance(protein, Protein) for protein in out.values())
     assert out["idr000"].sequence == small["idr000"]
+
+
+def test_dict_keys_come_back_unchanged(small):
+    """Keys such as (accession, start, end) are how a proteome's IDRs are often named."""
+    first, second, third = list(small.values())[:3]
+    out = nardini_proteins({("P04637", 1, 93): first, 7: second, None: third})
+
+    assert list(out) == [("P04637", 1, 93), 7, None]
+    assert out[7].sequence == second
+
+
+def test_keys_that_look_the_same_as_strings_stay_separate(small):
+    first, second = (Protein(sequence) for sequence in list(small.values())[:2])
+    out = nardini_proteins({1: first, "1": second})
+
+    assert out[1] is first and out["1"] is second
+    for protein in (first, second):
+        expected = Protein(protein.sequence).nardini.vector()
+        assert np.array_equal(protein.nardini.vector().values, expected.values)
 
 
 def test_list_in_list_out(small):
@@ -136,6 +156,12 @@ def test_result_is_cached_not_recomputed(small, monkeypatch, backend):
 
     assert len(out["idr000"].nardini.vector(backend=backend.upper(), seed=7)) == 90
     assert len(out["idr000"].nardini.patterning(backend=backend, seed=8)) == 36
+
+
+@pytest.mark.parametrize("n_processes", [1, 2])
+def test_settings_are_recorded_however_the_vectors_are_computed(enough_to_parallelize, n_processes):
+    result = nardini_vectors(enough_to_parallelize, blob_size=7, n_processes=n_processes)
+    assert result.settings == {"typeset": "8", "min_fraction": 0.1, "blob_size": 7}
 
 
 def test_gin_assignment_works_off_the_attached_result(small):
@@ -217,7 +243,34 @@ def test_error_message_names_the_sequence_and_the_way_out(small):
 
     message = str(info.value)
     assert "'bad'" in message
-    assert "on_error='skip'" in message
+    # names the function, since sparrow.batch raises this too and has no on_error
+    assert "nardini_proteins(..., on_error='skip')" in message
+
+
+def test_a_result_a_protein_already_has_is_kept(small, monkeypatch):
+    # with no seed, scrambling again would give different values
+    unseeded = {"null_method": "scramble", "num_scrambles": 50}
+    done = Protein(small["idr000"])
+    already_read = done.nardini.vector(**unseeded).values
+
+    scored = []
+    real_score_in_parallel = sparrow.nardini.batch.score_in_parallel
+
+    def counting_score_in_parallel(pairs, *args, **options):
+        scored.extend(pairs)
+        return real_score_in_parallel(pairs, *args, **options)
+
+    monkeypatch.setattr(sparrow.nardini.batch, "score_in_parallel", counting_score_in_parallel)
+    out = nardini_proteins({"done": done, "new": small["idr001"]}, **unseeded)
+
+    assert list(out) == ["done", "new"]
+    assert [sequence for _, sequence in scored] == [small["idr001"]]
+    assert np.array_equal(done.nardini.vector(**unseeded).values, already_read)
+
+    # a vector holds the patterning half, which is all that is wanted with no background
+    nardini_proteins(out, background=None, **unseeded)
+    assert len(scored) == 1
+    assert np.array_equal(done.nardini.vector(background=None, **unseeded).values, already_read[:36])
 
 
 def test_skip_drops_the_bad_one_and_keeps_the_rest(small):
@@ -242,6 +295,36 @@ def test_skip_still_works_in_parallel(enough_to_parallelize):
 
     assert "bad1" not in out and "bad2" not in out
     assert set(out) == set(enough_to_parallelize)
+
+
+@pytest.mark.parametrize(
+    "option, message",
+    [
+        ({"num_scrambles": 100}, "num_scrambles requires null_method='scramble'"),
+        ({"backend": "kappa"}, "Unknown patterning backend"),
+        ({"null_method": "exact"}, "Unknown null_method"),
+        ({"typeset": "10"}, "Unknown NARDINI typeset"),
+        ({"blob_size": 1}, "blob_size must be >= 2"),
+    ],
+)
+def test_skip_does_not_hide_an_invalid_option(small, option, message):
+    """It used to skip every sequence and return an empty collection."""
+    with pytest.raises(SparrowException, match=message) as info:
+        nardini_proteins(small, on_error="skip", **option)
+    assert "Could not compute" not in str(info.value)
+
+
+def test_skip_only_covers_errors_about_a_sequence(small):
+    with pytest.raises(TypeError):
+        nardini_proteins(small, on_error="skip", min_fraction="0.1")
+
+
+def test_skip_names_dropped_entries_by_the_callers_key(small):
+    broken = {("P04637", 1, 93): small["idr000"], ("P04637", 94, 97): "QQQ"}
+
+    with pytest.warns(SparrowWarning, match=r"\('P04637', 94, 97\)"):
+        out = nardini_proteins(broken, on_error="skip")
+    assert list(out) == [("P04637", 1, 93)]
 
 
 def test_unknown_on_error_rejected(small):

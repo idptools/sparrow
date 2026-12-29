@@ -16,12 +16,15 @@ sequence in step, each one stopping as soon as it has converged.
 
 from __future__ import annotations
 
+import numbers
+
 import numpy as np
 from numpy.typing import NDArray
 
 from sparrow.data import amino_acids
 from sparrow.properties import encoding
 from sparrow.properties.composition import Batch, ResidueCounts, as_counts
+from sparrow.sparrow_exceptions import SparrowException
 
 __all__ = [
     "DEFAULT_PH",
@@ -95,7 +98,7 @@ def charge_at_pH(sequences: Batch, pH: float = DEFAULT_PH, normalize: bool = Tru
     sequences : str, sequence of str, or ResidueCounts
         The batch.
     pH : float, optional
-        pH at which to evaluate the charge. Default 7.4.
+        pH at which to evaluate the charge, a single number. Default 7.4.
     normalize : bool, optional
         If True (default), divide by the number of titratable residues, giving
         the mean charge per titratable group. If False, return the summed charge.
@@ -106,11 +109,21 @@ def charge_at_pH(sequences: Batch, pH: float = DEFAULT_PH, normalize: bool = Tru
         ``(n_sequences,)`` charges. A sequence with no titratable residues has
         charge 0.0.
 
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``pH`` is not a single number, or a sequence contains a non-standard
+        residue.
+
     Examples
     --------
     >>> charge_at_pH(["KKKKEEEE", "AAAA"], pH=0.0).round(3).tolist()
     [0.5, 0.0]
     """
+    # an array of pHs would otherwise be read as one pH for each sequence
+    if not isinstance(pH, numbers.Real):
+        raise SparrowException(f"pH must be a single number, not {pH!r}")
+
     titratable, n_titratable = _titratable_counts(as_counts(sequences))
     if normalize:
         return _mean_charge(titratable, n_titratable, pH)

@@ -148,8 +148,9 @@ Useful options:
 * ``show_progress`` -- progress bar, worth it for a whole IDRome.
 
 Sequences containing non-standard residues (``X``, ``U``, ``Z``, ``J``, ``B``,
-``O``) are skipped, matching the reference implementation. The counts of used and
-skipped sequences are recorded in ``background.metadata``.
+``O``) are skipped, matching the reference implementation, whether they come from a
+FASTA file or from Python. The counts of used and skipped sequences are recorded in
+``background.metadata``.
 
 Backgrounds are cheap to compute but worth saving so that results stay
 comparable across analyses:
@@ -313,14 +314,15 @@ NARDINI+ and GIN.
 Neither option affects the 54 compositional features. Some of the other options only
 matter for one choice:
 
-* ``blob_size`` is the window size for ``'nardini'``. ``'iwd'`` has no window and
-  ignores it.
+* ``blob_size`` is the window size for ``'nardini'``, and the shortest sequence it can
+  score. ``'iwd'`` has no window and ignores it.
 * ``num_scrambles`` and ``seed`` are for ``'scramble'``. Giving ``num_scrambles`` with
   ``'analytical'`` is an error; a ``seed`` is accepted, but does nothing.
 * ``typeset`` and ``min_fraction`` apply to every combination.
 
 Both choices are recorded on the result, as ``result.backend`` and
-``result.null_method``, and are worth reporting whenever you report the numbers. With
+``result.null_method``, and are worth reporting whenever you report the numbers.
+``typeset``, ``blob_size`` and ``min_fraction`` are recorded as ``result.settings``. With
 scrambles, report ``num_scrambles`` and ``seed`` as well.
 
 .. _nardini-backends:
@@ -426,9 +428,17 @@ Use ``'analytical'`` unless you need ``'scramble'``: to reproduce numbers made w
 scrambles, or to compare with the original ``nardini`` package on its own terms. Pick one
 for a whole analysis.
 
-The two agree closely. For 240 human IDRs of 100-300 residues, z-scores from 10,000
-scrambles differed from the exact ones by 0.016 (RMS; the largest difference was
-0.11), and one of the 240 GIN assignments changed.
+The two agree closely for most IDRs. For 240 human IDRs of 100-300 residues, z-scores
+from 10,000 scrambles differed from the exact ones by 0.016 (RMS; the largest difference
+was 0.11), and one of the 240 GIN assignments changed. The differences were the same size
+for 60 simulated IDRs of 30-60 residues.
+
+They agree less well for sequences of about 15 residues or fewer, and for sequences made
+almost entirely of one or two residues. The statistic then takes only a few distinct
+values, which a gamma distribution describes poorly, and more scrambles do not help. For
+``"W"*27 + "AWW"`` with ``'iwd'``, for example, the exact ``aro-aro`` z-score is 0.84, and
+10,000 scrambles gave 0.95, 0.64 and 2.35 with three different seeds. The exact z-score is
+the right one.
 
 Scrambles have to be asked for by name: ``num_scrambles`` without
 ``null_method="scramble"`` is an error, so the method never changes without you saying
@@ -642,11 +652,13 @@ your dataset.
 Requirements and failure modes
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-GIN assignment is strict about its two preconditions, because getting either
-wrong produces plausible-looking but meaningless labels rather than an error:
+GIN assignment is strict about its three preconditions, because getting any of them
+wrong would otherwise produce plausible-looking but meaningless labels rather than an
+error:
 
 1. **It needs the full 90-feature vector.** A result computed without a
-   ``background`` has only the 36 patterning features and raises.
+   ``background`` has only the 36 patterning features and raises. (It can be assigned to
+   clusters you built from patterning features alone - see :ref:`nardini-own-clusters`.)
 2. **The vector and reference must use the same backend and null method.** The
    centroids were fit to vectors built with the NARDINI statistic, so an ``'iwd'``
    vector is on an entirely different scale. sparrow refuses rather than assigning:
@@ -659,10 +671,16 @@ wrong produces plausible-looking but meaningless labels rather than an error:
       # against centroids defined in 'nardini' space with the analytical null - the
       # scores are on different scales, so the labels would be meaningless. ...
 
+3. **The vector and reference must use the same** ``typeset``, ``blob_size`` **and**
+   ``min_fraction``. The bundled centroids use the defaults, so leave these alone if you
+   want human GIN clusters. (``blob_size`` makes no difference to ``'iwd'`` vectors, so
+   it is not checked for them.)
+
 A plain array of z-scores does not record how it was computed, so sparrow cannot make
-the second check. Name the ``reference`` when you pass one to
+the second and third checks. Name the ``reference`` when you pass one to
 :func:`~sparrow.nardini.gin.assign_gin_clusters`; without it, sparrow assumes the exact
-null and warns.
+null and warns. An array that contains NaN is refused: sparrow gives a feature it cannot
+score as 0.0, so a NaN means a value was lost, or came from other software.
 
 .. important::
    The centroids live in **human** NARDINI+ z-score space. Pass
@@ -779,7 +797,8 @@ drops them, keeps everything else, and warns with a summary:
 
 The returned collection is then smaller than the input. One bad sequence never
 costs more than its own chunk: a chunk that fails is retried one sequence at a
-time to isolate the offender.
+time to isolate the offender. Only sequences are skipped: a mistaken option, such as an
+unknown ``backend``, always raises, before anything is scored.
 
 .. note::
    **On ``spawn`` platforms, call this from inside a**
@@ -909,7 +928,7 @@ planted grammars):
 
 .. code-block:: text
 
-   cluster 0: low Frac Aliphatic, high Frac E, high Frac D  (10 IDRs)
+   cluster 0: well-mixed neg-neg, high Frac D, high Frac E  (10 IDRs)
        DE_0
        DE_1
        DE_2
@@ -943,7 +962,7 @@ both, in the same order, so one ``zip`` gives you a lookup:
 
 .. code-block:: text
 
-   cluster 3: high Frac S, S patches, high Disorder Promoting
+   cluster 3: high Frac S, high Frac Polar, low Frac Aliphatic
    >Srich_0
    SGPSSPTSSPPSSSSSSSSSTSTPSSSPSGSSSPSTSTSSGSSGSTSGSSTTSSPPSGSS...
    >Srich_1
@@ -1004,6 +1023,21 @@ records its backend and ``assign_gin_clusters`` refuses to mix spaces:
    assign_gin_clusters(iwd)                        # refused: the bundled centroids are 'nardini'
    iwd_reference = build_gin_reference(iwd, k=10, seed=0)
    assign_gin_clusters(iwd, reference=iwd_reference)  # fine: both in 'iwd' space
+
+The same goes for the null method, and for ``typeset``, ``blob_size`` and
+``min_fraction``: a reference records the ones its vectors were computed with, and
+:func:`~sparrow.nardini.clustering.compare_gin_references` checks them too. A reference
+built from a plain array, or saved by an earlier version of sparrow, does not record
+these last three, so they are not checked for it.
+
+You can also leave the composition out. Vectors computed without a ``background`` give
+clusters of patterning alone, and only take vectors without one:
+
+.. code-block:: python
+
+   patterning = nardini_vectors(seqs)
+   patterning_reference = build_gin_reference(patterning, k=10, seed=0)
+   assign_gin_clusters(patterning, reference=patterning_reference)
 
 Did I recover GIN?
 ^^^^^^^^^^^^^^^^^^
@@ -1154,8 +1188,8 @@ background, not that the sequence is remarkable.
 
 .. note::
    If a compositional feature has zero variance across the background (every
-   reference sequence had the identical value, which happens for rare patch
-   features on small reference sets), its z-score is reported as ``0.0`` rather
+   reference sequence had the same value, to within rounding, which happens for rare
+   patch features on small reference sets), its z-score is reported as ``0.0`` rather
    than infinity.
 
 The features
@@ -1332,8 +1366,9 @@ in sparrow. Differences worth knowing about:
   exactly; on the published vectors and centroids it reproduces all 24,508
   published calls. The one deliberate difference is cosmetic: the notebook
   computes ``separation`` using ``100`` as a sentinel, so a true gap above 100
-  would be reported as exactly 100. sparrow reports the true gap; in practice no
-  clipped z-vector reaches a separation that large, so the numbers agree.
+  would be reported as exactly 100. sparrow reports the true gap. A clipped z-vector can
+  be constructed with a separation of up to 167, but homopolymers and other extreme
+  sequences stay below 60, so in practice the numbers agree.
 * **GIN reference data is bundled**, rather than downloaded from Google Sheets at
   runtime as the notebook does, so analyses are reproducible offline and pinned to
   a known version. See ``sparrow/data/nardini/SOURCES.md`` for provenance.

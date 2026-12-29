@@ -1,8 +1,11 @@
 """Tests for the sparrow.data.aaindex registry."""
 
+import re
+
 import pytest
 
 from sparrow.data import aaindex
+from sparrow.data.properties import aaindex_loader
 from sparrow.sparrow_exceptions import SparrowException
 
 
@@ -54,3 +57,17 @@ def test_metadata_keys_present():
     meta = aaindex.property_metadata("KYTJ820101")
     for key in ("identifier", "accession", "description", "authors", "reference"):
         assert key in meta
+
+
+@pytest.mark.parametrize("dataset", ["aaindex1", "aaindex2", "aaindex3"])
+def test_no_text_ends_in_the_letter_of_the_field_after_it(dataset):
+    """The databases' next field, R or C, was once read as the end of the text before it."""
+    stray_letter = re.compile(r"\) [A-Z]$")
+    entries = aaindex_loader._load_json(aaindex_loader._DATASETS[dataset])
+    ending_in_one = [
+        (accession, field)
+        for accession, entry in entries.items()
+        for field in ("description", "authors", "title", "journal")
+        if stray_letter.search(entry.get(field) or "")
+    ]
+    assert ending_in_one == []

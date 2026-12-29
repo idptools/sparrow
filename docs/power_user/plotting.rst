@@ -101,10 +101,11 @@ The tracks
 adds a band of color over a run of residues, behind every one of the protein's
 tracks, to guide the eye from one track to the next.
 
-Positions count from 1, and a region from ``start`` to ``end`` includes both,
-as in ``Protein``'s own regions. metapredict's domain boundaries count from 0
-and leave out their end, so the domains it returns are added as
-``add_domain(start + 1, end)``.
+Positions count from 1, and a region from ``start`` to ``end`` includes both.
+The regions a ``Protein`` gives - ``low_complexity_domains``,
+``plaac_prion_like_domains``, ``elms`` and
+``predictor.disorder_domains(return_boundaries=True)`` - count from 0 and leave
+out their end, so a region they give is added as ``add_domain(start + 1, end)``.
 
 Size and style
 --------------

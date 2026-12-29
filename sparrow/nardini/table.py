@@ -2,7 +2,7 @@
 
 NARDINI produces named numbers - 90 features per sequence. These two containers
 do one thing: keep the names attached to a plain NumPy array so you can say
-``v["Frac K+R"]`` instead of remembering that it is index 63.
+``v["Frac K+R"]`` instead of remembering that it is index 56.
 
 * :class:`FeatureVector` - one labelled row (a single sequence's features).
 * :class:`FeatureTable` - many labelled rows (a set of sequences).

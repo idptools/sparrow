@@ -26,7 +26,8 @@ dependencies = [
     "scipy",
     "pandas",
     "protfasta",
-    "metapredict>3",
+    # 3.1.1 is the first version whose batch functions take batch_size
+    "metapredict>=3.1.1",
     "ipython",
     # PyPI rather than a bare git URL: an unpinned git dependency resolves to a
     # different commit on every install, and predictors/network_loader.py infers

@@ -38,8 +38,10 @@ before and after, and
 ``sparrow/data/nardini/SOURCES.md`` records how the bundled files were made.
 
 The vectors and the centroids must live in the same space. A reference records the
-patterning backend and null method it was built from, and :func:`assign_gin_clusters`
-refuses a vector computed with a different one. Left to choose, it uses the bundled
+patterning backend, null method, typeset, window size and abundance threshold it was
+built with, and :func:`assign_gin_clusters` refuses a vector computed with different
+ones. The bundled references were built with the defaults for all but the null method.
+Left to choose, it uses the bundled
 centroids that match the vectors' null method. For example::
 
     from sparrow.nardini import (
@@ -73,10 +75,10 @@ belonging to either.
 .. note::
    The reference implementation computes this gap using ``100`` as a sentinel for
    "this entry is the minimum", so a true gap larger than 100 would be reported as
-   exactly 100. sparrow reports the true gap. In practice the distinction never
-   arises - the centroids sit close enough together in 90 dimensions that the
-   largest separation reachable by any clipped z-vector is well under 100 - and
-   cluster assignments are identical either way.
+   exactly 100. sparrow reports the true gap. The distinction is unlikely to arise in
+   practice: a clipped z-vector can be constructed with a separation of up to 167, but
+   homopolymers and other extreme sequences stay below 60. Cluster assignments are
+   identical either way.
 
 .. important::
    The centroids are defined in **human** NARDINI+ z-score space. For the
@@ -132,6 +134,7 @@ it is z-scored against the sequence's own scrambles and involves no reference se
 at all - but the GIN label is not.
 """
 
+import copy
 import csv
 import json
 import os
@@ -140,8 +143,14 @@ import warnings
 import numpy as np
 
 from sparrow.nardini.composition import COMPOSITION_FEATURE_NAMES
-from sparrow.nardini.groups import patterning_feature_names
-from sparrow.nardini.patterning import DEFAULT_BACKEND, resolve_null_method
+from sparrow.nardini.groups import DEFAULT_TYPESET, patterning_feature_names
+from sparrow.nardini.patterning import (
+    DEFAULT_BACKEND,
+    DEFAULT_BLOB_SIZE,
+    DEFAULT_MIN_FRACTION,
+    recorded_settings,
+    resolve_null_method,
+)
 from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
 
 __all__ = [
@@ -260,6 +269,11 @@ class GINReference:
     null_method : str
         The null method those vectors were z-scored with, ``'analytical'`` or
         ``'scramble'``. It is checked in the same way.
+    settings : dict or None
+        The ``typeset``, ``min_fraction`` and (for ``'nardini'``) ``blob_size`` those
+        vectors were computed with, checked in the same way. None if they were not
+        recorded, as for a reference built from a plain array or saved by an earlier
+        version of sparrow. There is then nothing to check.
     """
 
     def __init__(
@@ -272,6 +286,7 @@ class GINReference:
         metadata=None,
         backend=DEFAULT_BACKEND,
         null_method=None,
+        settings=None,
     ):
         self.feature_names = tuple(str(name) for name in feature_names)
         self.clusters = np.asarray(clusters, dtype=int)
@@ -281,6 +296,7 @@ class GINReference:
         self.metadata = dict(metadata or {})
         self.backend = str(backend)
         self.null_method = resolve_null_method(null_method)
+        self.settings = None if settings is None else dict(settings)
 
         if self.centroids.shape != (self.clusters.size, len(self.feature_names)):
             raise SparrowException(
@@ -338,6 +354,7 @@ class GINReference:
             descriptions_json=np.asarray(json.dumps({str(k): v for k, v in self.descriptions.items()})),
             num_idrs_json=np.asarray(json.dumps({str(k): int(v) for k, v in self.num_idrs.items()})),
             metadata_json=np.asarray(json.dumps(self.metadata)),
+            settings_json=np.asarray(json.dumps(self.settings)),
         )
 
         return filename
@@ -386,6 +403,8 @@ class GINReference:
                 metadata=load_json("metadata_json"),
                 backend=backend,
                 null_method=null_method,
+                # absent from files saved before the settings were recorded
+                settings=load_json("settings_json") or None,
             )
 
     # .................................................................
@@ -489,7 +508,8 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     Returns
     -------
     GINReference
-        The 30 centroids, with their descriptions and IDR counts.
+        The 30 centroids, with their descriptions and IDR counts, as a copy of your
+        own, so changing it does not change the one sparrow uses.
 
     Raises
     ------
@@ -513,14 +533,34 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     >>> load_gin_reference("scramble").null_method
     'scramble'
     """
-    import sparrow
-
     key = str(name).strip().lower()
     if key not in GIN_REFERENCES:
         raise SparrowException(f"No bundled GIN reference called '{name}'. Available: {sorted(GIN_REFERENCES)}.")
 
-    if key in _REFERENCE_CACHE:
-        return _REFERENCE_CACHE[key]
+    if key not in _REFERENCE_CACHE:
+        _REFERENCE_CACHE[key] = _read_bundled_reference(key)
+
+    return copy.deepcopy(_REFERENCE_CACHE[key])
+
+
+def _read_bundled_reference(key):
+    """Read one of the bundled human GIN references from its data files.
+
+    Parameters
+    ----------
+    key : str
+        One of :data:`GIN_REFERENCES`.
+
+    Returns
+    -------
+    GINReference
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the data files are missing or their feature order is not sparrow's.
+    """
+    import sparrow
 
     centroid_file, definition_file = _REFERENCE_FILES[key]
     centroid_path = sparrow.data_path(centroid_file)
@@ -553,7 +593,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
             descriptions[cluster] = row["description"]
             num_idrs[cluster] = int(row["num_idrs"])
 
-    reference = GINReference(
+    return GINReference(
         feature_names=feature_names,
         clusters=clusters,
         centroids=centroids,
@@ -562,9 +602,9 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
         backend=backend,
         null_method=null_method,
         metadata=metadata,
+        # build_corrected_gin_reference.py leaves all three at their defaults
+        settings=recorded_settings(backend, DEFAULT_TYPESET, DEFAULT_BLOB_SIZE, DEFAULT_MIN_FRACTION),
     )
-    _REFERENCE_CACHE[key] = reference
-    return reference
 
 
 def _resolve_reference(reference, null_method="analytical"):
@@ -842,6 +882,57 @@ def _check_same_score_space(backend, null_method, reference):
     )
 
 
+def _setting_differences(settings, other_settings):
+    """Describe the recorded settings on which two sets of vectors differ.
+
+    Parameters
+    ----------
+    settings, other_settings : dict or None
+        As made by :func:`~sparrow.nardini.patterning.recorded_settings`, for two
+        sets of vectors that share a backend. None if they were not recorded.
+
+    Returns
+    -------
+    tuple of str
+        The differing settings with the first set's values and with the second's, such
+        as ``('blob_size=10', 'blob_size=5')``. Both are empty if nothing differs, or
+        if either set's settings were not recorded.
+    """
+    if settings is None or other_settings is None:
+        return "", ""
+
+    different = [name for name in settings if settings[name] != other_settings.get(name)]
+    return (
+        ", ".join(f"{name}={settings[name]!r}" for name in different),
+        ", ".join(f"{name}={other_settings.get(name)!r}" for name in different),
+    )
+
+
+def _check_same_settings(settings, reference):
+    """Check that vectors were computed with the settings a reference was built with.
+
+    Parameters
+    ----------
+    settings : dict or None
+        The vectors' settings.
+    reference : GINReference
+        The centroids they are to be assigned to.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If any differs, naming it and both values.
+    """
+    used, needed = _setting_differences(settings, reference.settings)
+    if used:
+        raise SparrowException(
+            f"Cannot assign vectors computed with {used} against centroids built with {needed} - their "
+            f"patterning features measure different things, so the labels would be meaningless. Either "
+            f"recompute with nardini_vectors(..., {needed}), or build a reference from vectors like these "
+            "with build_gin_reference()."
+        )
+
+
 def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     """Assign sequences to their nearest GIN cluster.
 
@@ -850,7 +941,8 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     result : NardiniResult or numpy.ndarray
         Either a :class:`~sparrow.nardini.vectors.NardiniResult` computed *with* a
         compositional background, or a raw array of shape ``(n_sequences, 90)`` /
-        ``(90,)`` of NARDINI+ z-scores in canonical feature order.
+        ``(90,)`` of NARDINI+ z-scores in canonical feature order. A reference built
+        from patterning features alone takes vectors without a background instead.
     reference : GINReference or str, optional
         Reference centroids: a :class:`GINReference`, or the name of a bundled
         one (see :data:`GIN_REFERENCES`). Defaults to the bundled centroids that
@@ -871,9 +963,10 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``result`` has no compositional block (GIN needs the full 90-feature
-        vector), if its backend or null method is not the reference's, or if its
-        width does not match the reference.
+        If ``result`` has no compositional block and the reference needs one (the
+        bundled ones do), if its backend, null method, typeset, window size or
+        abundance threshold is not the reference's, if its width does not match the
+        reference, or if it contains NaN.
 
     Warns
     -----
@@ -898,7 +991,12 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     """
     # accept either a NardiniResult or a bare array
     if hasattr(result, "zscores"):
-        if not getattr(result, "has_composition", False):
+        # Results saved before analytical scoring always used the sampled null.
+        null_method = getattr(result, "null_method", "scramble")
+        reference = _resolve_reference(reference, null_method)
+
+        has_composition = getattr(result, "has_composition", False)
+        if not has_composition and set(COMPOSITION_FEATURE_NAMES) <= set(reference.feature_names):
             raise SparrowException(
                 "GIN cluster assignment needs the full 90-feature NARDINI+ vector, "
                 "but this result has only the patterning block. Recompute with a "
@@ -913,10 +1011,8 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
         # why assigning an 'iwd' vector against them is refused - but a reference
         # you built yourself from 'iwd' vectors accepts them happily.
         backend = getattr(result, "backend", DEFAULT_BACKEND)
-        # Results saved before analytical scoring always used the sampled null.
-        null_method = getattr(result, "null_method", "scramble")
-        reference = _resolve_reference(reference, null_method)
         _check_same_score_space(backend, null_method, reference)
+        _check_same_settings(getattr(result, "settings", None), reference)
 
         vectors = np.atleast_2d(np.asarray(result.zscores, dtype=np.float64))
         names = list(result.names)
@@ -932,25 +1028,36 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
                 stacklevel=2,
             )
         reference = _resolve_reference(reference)
+        has_composition = vectors.shape[1] >= len(COMPOSITION_FEATURE_NAMES)
 
     n_features = len(reference.feature_names)
     if vectors.shape[1] != n_features:
         raise SparrowException(
             f"Expected {n_features} NARDINI+ features for GIN assignment but got "
-            f"{vectors.shape[1]}. The vector must be the 36 patterning features "
-            "followed by the 54 compositional features."
+            f"{vectors.shape[1]}. The vector must hold the reference's features, in the same order. For "
+            "the bundled references they are the 36 patterning features followed by the 54 compositional "
+            "features."
+        )
+
+    # sparrow reports a feature it cannot score as 0.0, so a NaN is a value that went
+    # missing elsewhere. Left out of the distance, it would make every centroid look
+    # closer, and a vector of nothing but NaN would match them all perfectly.
+    has_nan = np.isnan(vectors).any(axis=1)
+    if has_nan.any():
+        raise SparrowException(
+            f"{np.count_nonzero(has_nan)} of {len(names)} vectors contain NaN, the first being "
+            f"'{names[int(np.argmax(has_nan))]}'. Leave them out, or set a feature that could not be scored "
+            "to 0.0, as sparrow does."
         )
 
     # How far is this sequence from the population the background describes?
     # The 54 compositional features are standardized against that population, so
     # a member of it has z ~ N(0, 1) per feature and an RMS near 1. Computed on
     # the UNCLIPPED vector, since clipping would cap exactly the signal we want.
-    # A reference you built from patterning-only vectors has no compositional
-    # block to measure, hence the width check.
-    n_composition = len(COMPOSITION_FEATURE_NAMES)
-    if vectors.shape[1] >= n_composition:
-        composition_block = vectors[:, -n_composition:]
-        composition_rms_z = np.sqrt(np.nanmean(composition_block**2, axis=1))
+    # Patterning-only vectors have no compositional block to measure.
+    if has_composition:
+        composition_block = vectors[:, -len(COMPOSITION_FEATURE_NAMES) :]
+        composition_rms_z = np.sqrt(np.mean(composition_block**2, axis=1))
     else:
         composition_rms_z = np.full(vectors.shape[0], np.nan)
 
@@ -965,8 +1072,8 @@ def assign_gin_clusters(result, reference=None, clip=GIN_CLIP):
     else:
         n_saturated = np.zeros(vectors.shape[0], dtype=int)
 
-    # squared Euclidean distance to every centroid; nan-tolerant so that an
-    # unscored feature does not wipe out the whole distance
+    # squared Euclidean distance to every centroid; nan-tolerant so that a reference
+    # with no value for some feature still gives a distance over the others
     diff = reference.centroids[None, :, :] - vectors[:, None, :]
     all_distances = np.nansum(diff**2, axis=2)
 

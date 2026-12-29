@@ -39,10 +39,13 @@ from __future__ import annotations
 
 import argparse
 import math
+import numbers
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Sequence, TextIO, Tuple
+
+from sparrow.sparrow_exceptions import SparrowException
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Constants
@@ -1213,18 +1216,20 @@ class DisorderReport:
     ----------
     charge, hydro, fi : list[float]
         Smoothed charge, hydropathicity, and FoldIndex profiles (length *n*).
+        The charge has PLAAC's sign: D and E count +1, K and R count -1.
     plaac_llr, papa : list[float]
         Single-smoothed PLAAC LLR and PAPA propensity.
     fix2, plaacllr_x2, papa_x2 : list[float]
         Twice-smoothed (average-of-averages) versions.
     mean_charge, mean_hydro, mean_fi : float
-        Whole-protein averages.
+        Whole-protein averages, the charge signed as in ``charge``.
     num_disordered_strict : int
         Number of residues predicted disordered (strict definition).
     max_disorder_run : int
         Length of longest disordered run (min 5 residues).
     papa_max_score : float
-        Maximum PAPA combo score (distance to decision surface).
+        The score the PAPA window is chosen by, which is its PAPA propensity:
+        the same as ``papa_max_prop``, or -inf if there is no such window.
     papa_max_prop : float
         Maximum PAPA propensity in a disordered region.
     papa_max_fi, papa_max_llr, papa_max_llr2 : float
@@ -1485,8 +1490,7 @@ class PRDRegion:
     core_seq : str
         Amino acid sequence of the CORE window.
     core_score : float
-        Sum of LLR values in the CORE window.  NaN if the run is shorter
-        than the requested CORE length.
+        Sum of LLR values in the CORE window.
     """
 
     prd_start: int
@@ -1500,6 +1504,23 @@ class PRDRegion:
     core_length: int
     core_seq: str
     core_score: float
+
+
+#: What :class:`PLAACResult` reports in its ``prd_*`` and ``core_*`` fields for a
+#: protein with no PRD, as PLAAC does: positions 0 and -1, a length of 0, no
+#: sequence, and no CORE score
+_NO_PRD = PRDRegion(
+    prd_start=0,
+    prd_end=-1,
+    prd_length=0,
+    prd_seq="-",
+    prd_score=0.0,
+    core_start=0,
+    core_end=-1,
+    core_length=0,
+    core_seq="-",
+    core_score=float("nan"),
+)
 
 
 @dataclass
@@ -1571,16 +1592,19 @@ class PLAACResult:
     fi_mean_hydro : float
         Mean hydropathicity ⟨H⟩.
     fi_mean_charge : float
-        Mean absolute charge ⟨R⟩.
+        Mean net charge per residue ⟨R⟩, with PLAAC's sign: D and E count +1,
+        K and R count -1, so it is positive for an acidic protein.
     fi_mean_combo : float
         FoldIndex whole-protein disorder score.
     fi_max_run : int
         Longest disordered run.
 
     papa_combo : float
-        Signed distance to the PAPA decision surface.
+        The score the PAPA window is chosen by. PLAAC's default rule, the one
+        used here, chooses the window with the highest PAPA propensity, so this
+        is always the same as ``papa_prop``.
     papa_prop : float
-        Maximum PAPA propensity in a disordered region.
+        Maximum PAPA propensity in a disordered region. NaN if there is none.
     papa_fi : float
         FI score (avg-of-avg) at PAPA centre.
     papa_llr : float
@@ -1604,7 +1628,7 @@ class PLAACResult:
         All PRD regions found in the Viterbi path, sorted by descending
         ``core_score``.  The first element (if any) corresponds to the
         same region reported by the top-level ``prd_*`` / ``core_*`` fields.
-        Empty list if no PrD-like runs were found.
+        Empty list if no PrD-like run is at least *core_length* long.
     """
 
     # Input
@@ -1739,9 +1763,6 @@ def _build_model(
     else:
         bg_raw = list(props.bg_freq_scer)
 
-    if not 0 <= alpha <= 1:
-        alpha = 1.0
-
     fg_freq[0] = fg_freq[21] = 0.0
     fg_freq = _normalize(fg_freq)
 
@@ -1749,6 +1770,9 @@ def _build_model(
     bg_this = _normalize(bg_raw)
 
     bg_combo = _normalize([alpha * bg_scer[i] + (1 - alpha) * bg_this[i] for i in range(22)])
+
+    _check_every_residue_can_be_scored(fg_freq, "The foreground")
+    _check_every_residue_can_be_scored(bg_combo, f"The background, at alpha={alpha},")
 
     eps = 1e-5
     fg_freq[0] = fg_freq[21] = eps
@@ -1772,6 +1796,67 @@ def _build_model(
         window_papa=window_papa,
         adjust_prolines=adjust_prolines,
     )
+
+
+def _find_prd_regions(
+    aa: Sequence[int],
+    viterbi_path: Sequence[int],
+    llr: Sequence[float],
+    core_length: int,
+) -> List[PRDRegion]:
+    """
+    Find the PRDs of a Viterbi path: its PrD-like runs long enough to hold a CORE.
+
+    Each run is searched for its CORE on its own, as PLAAC 1.1.0 does, so
+    rounding in the sums over the rest of the protein cannot decide between
+    two windows that score almost the same.
+
+    Parameters
+    ----------
+    aa : sequence of int
+        Integer-coded amino acid sequence.
+    viterbi_path : sequence of int
+        The state of each residue: 0 = background, 1 = PrD-like.
+    llr : sequence of float
+        Per-AA log-likelihood ratios (length 22).
+    core_length : int
+        Length of the CORE window, and so of the shortest PRD.
+
+    Returns
+    -------
+    list of PRDRegion
+        The PRDs, highest CORE score first; the earlier in the sequence first
+        where two are equal.
+    """
+    regions: List[PRDRegion] = []
+    for run_start, run_end in _extract_prd_runs(viterbi_path):
+        run_length = run_end - run_start + 1
+        if run_length < core_length:
+            continue
+
+        run_ints = list(aa[run_start : run_end + 1])
+        run_llrs = _mapseq(run_ints, llr)
+        core = highest_scoring_subseq(run_llrs, core_length, core_length)
+        core_start = run_start + core.start
+        core_end = run_start + core.end
+
+        regions.append(
+            PRDRegion(
+                prd_start=run_start + 1,
+                prd_end=run_end + 1,
+                prd_length=run_length,
+                prd_seq=ints_to_seq(run_ints),
+                prd_score=sum(run_llrs),
+                core_start=core_start + 1,
+                core_end=core_end + 1,
+                core_length=core.length,
+                core_seq=ints_to_seq(aa[core_start : core_end + 1]),
+                core_score=core.score,
+            )
+        )
+
+    regions.sort(key=lambda region: region.core_score, reverse=True)
+    return regions
 
 
 def _score_single_sequence(
@@ -1823,88 +1908,15 @@ def _score_single_sequence(
         adjust_prolines=model.adjust_prolines,
     )
 
-    # -- CORE / PRD from Viterbi path --
+    # -- PRDs and their COREs, from the Viterbi path --
     vp = hmm1.viterbi_path
     longest_prd = _longest_run(vp)
+    prd_regions = _find_prd_regions(aa, vp, llr, core_len)
 
-    big_neg = -1_000_000.0
-    masked = [llr[aa[i]] if vp[i] == 1 else big_neg for i in range(len(aa))]
-    hs_core = highest_scoring_subseq(masked, core_len, core_len)
-
-    core_start = int(hs_core.start)
-    core_stop = int(hs_core.end)
-    aa_start = core_start
-    aa_stop = core_stop
-    prd_ints: List[int] = []
-    prd_score = 0.0
-
-    if hs_core.score > big_neg / 2:
-        while aa_start >= 0 and vp[aa_start] == 1:
-            aa_start -= 1
-        aa_start += 1
-        while aa_stop < len(vp) and vp[aa_stop] == 1:
-            aa_stop += 1
-        aa_stop -= 1
-        prd_ints = list(aa[aa_start : aa_stop + 1])
-        prd_score = sum(llr[a] for a in prd_ints)
-    else:
-        hs_core = HSSResult(start=-1, end=-2, score=float("nan"))
-        aa_start = -1
-        aa_stop = -2
-        core_start = -1
-        core_stop = -2
-
-    # Derived sequences
-    has_prd = (aa_stop - aa_start + 1) >= core_len
-    core_seq_str = ints_to_seq(aa[core_start : core_stop + 1]) if has_prd else "-"
-    prd_start_seq = ints_to_seq(aa[aa_start : aa_start + 15]) if has_prd else "-"
-    prd_end_seq = ints_to_seq(aa[max(0, aa_stop - 14) : aa_stop + 1]) if has_prd else "-"
-    prd_seq_str = ints_to_seq(prd_ints) if has_prd else "-"
-
-    # -- Extract ALL PRD regions from the Viterbi path --
-    prd_regions: List[PRDRegion] = []
-    for run_start, run_end in _extract_prd_runs(vp):
-        run_len = run_end - run_start + 1
-        run_ints = list(aa[run_start : run_end + 1])
-        run_score = sum(llr[a] for a in run_ints)
-        run_seq = ints_to_seq(run_ints)
-
-        # Find the best CORE within this run
-        run_masked = [llr[aa[j]] for j in range(run_start, run_end + 1)]
-        if run_len >= core_len:
-            run_hs = highest_scoring_subseq(run_masked, core_len, core_len)
-            r_core_start = run_start + run_hs.start
-            r_core_end = run_start + run_hs.end
-            r_core_score = _inf_to_nan(run_hs.score)
-            r_core_seq = ints_to_seq(aa[r_core_start : r_core_end + 1])
-            r_core_len = r_core_end - r_core_start + 1
-        else:
-            r_core_start = run_start
-            r_core_end = run_end
-            r_core_score = float("nan")
-            r_core_seq = "-"
-            r_core_len = 0
-
-        prd_regions.append(
-            PRDRegion(
-                prd_start=run_start + 1,
-                prd_end=run_end + 1,
-                prd_length=run_len,
-                prd_seq=run_seq,
-                prd_score=run_score,
-                core_start=r_core_start + 1,
-                core_end=r_core_end + 1,
-                core_length=r_core_len,
-                core_seq=r_core_seq,
-                core_score=r_core_score,
-            )
-        )
-
-    # Sort by core_score descending (NaN-safe: NaN sorts to end)
-    prd_regions.sort(
-        key=lambda r: (not math.isnan(r.core_score), r.core_score),
-        reverse=True,
-    )
+    # the prd_* and core_* fields describe the PRD whose CORE scores highest
+    best = prd_regions[0] if prd_regions else _NO_PRD
+    prd_start_seq = ints_to_seq(aa[best.prd_start - 1 : best.prd_start + 14]) if prd_regions else "-"
+    prd_end_seq = ints_to_seq(aa[max(0, best.prd_end - 15) : best.prd_end]) if prd_regions else "-"
 
     # PAPA window sequence
     papa_aa = ints_to_seq(
@@ -1918,7 +1930,6 @@ def _score_single_sequence(
     mw_sc = _inf_to_nan(mw.score)
     llr_sc = _inf_to_nan(hs_llr.score)
     nllr = llr_sc / hs_llr.length if hs_llr.length > 0 and not math.isnan(llr_sc) else float("nan")
-    core_sc = _inf_to_nan(hs_core.score)
 
     return PLAACResult(
         sequence=seq_str,
@@ -1936,17 +1947,17 @@ def _score_single_sequence(
         nllr=nllr,
         # CORE
         viterbi_max_run=longest_prd,
-        core_score=core_sc,
-        core_start=core_start + 1,
-        core_end=core_stop + 1,
-        core_length=core_stop - core_start + 1,
-        core_seq=core_seq_str,
+        core_score=best.core_score,
+        core_start=best.core_start,
+        core_end=best.core_end,
+        core_length=best.core_length,
+        core_seq=best.core_seq,
         # PRD
-        prd_score=prd_score,
-        prd_start=aa_start + 1,
-        prd_end=aa_stop + 1,
-        prd_length=aa_stop - aa_start + 1,
-        prd_seq=prd_seq_str,
+        prd_score=best.prd_score,
+        prd_start=best.prd_start,
+        prd_end=best.prd_end,
+        prd_length=best.prd_length,
+        prd_seq=best.prd_seq,
         prd_start_seq=prd_start_seq,
         prd_end_seq=prd_end_seq,
         # HMM
@@ -1995,6 +2006,8 @@ def _freqs_dict_to_list(freqs: Dict[str, float]) -> List[float]:
     ------
     ValueError
         If a key is not a recognised one-letter amino acid code.
+    sparrow.sparrow_exceptions.SparrowException
+        If a frequency is not a finite number, 0 or more, or none is above 0.
     """
     vec = [0.0] * 22
     for aa_letter, freq in freqs.items():
@@ -2007,8 +2020,61 @@ def _freqs_dict_to_list(freqs: Dict[str, float]) -> List[float]:
         if idx == 0 or idx == 21:
             # Silently ignore X and * entries
             continue
+        if not isinstance(freq, numbers.Real) or not math.isfinite(freq) or freq < 0:
+            raise SparrowException(f"The frequency of {aa_letter!r} must be a number, 0 or more, not {freq!r}.")
         vec[idx] = float(freq)
+    if not any(vec):
+        raise SparrowException("The amino acid frequencies given have none above 0.")
     return vec
+
+
+def _check_every_residue_can_be_scored(freqs: Sequence[float], what: str) -> None:
+    """
+    Refuse frequencies that are 0 for a residue.
+
+    A residue's score is the log of its foreground frequency over its
+    background frequency, so it has none if either is 0.
+
+    Parameters
+    ----------
+    freqs : sequence of float
+        The 22 frequencies.
+    what : str
+        What they are, such as ``'The foreground'``, for the error message.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If any of the 20 standard residues has a frequency of 0.
+    """
+    missing = [AA_NAMES[i] for i in range(1, 21) if freqs[i] <= 0]
+    if missing:
+        raise SparrowException(
+            f"{what} must give every one of the 20 amino acids a frequency above 0, since each is scored by the log "
+            f"of a ratio of frequencies. These have none: {', '.join(missing)}."
+        )
+
+
+def _check_settings(alpha: float, core_length: int, window_fi: int, window_papa: int) -> None:
+    """
+    Refuse an ``alpha`` outside 0 to 1, and lengths that are not whole numbers from 1.
+
+    Parameters
+    ----------
+    alpha, core_length, window_fi, window_papa
+        As for :func:`score_sequence`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If any of them is not valid.
+    """
+    if not isinstance(alpha, numbers.Real) or not 0 <= alpha <= 1:
+        raise SparrowException(f"alpha must be a number from 0 to 1, not {alpha!r}.")
+    lengths = {"core_length": core_length, "window_fi": window_fi, "window_papa": window_papa}
+    for name, length in lengths.items():
+        if isinstance(length, bool) or not isinstance(length, numbers.Integral) or length < 1:
+            raise SparrowException(f"{name} must be a whole number of residues, 1 or more, not {length!r}.")
 
 
 def _check_background_weight(bg_list: Optional[List[float]], alpha: float) -> None:
@@ -2068,7 +2134,9 @@ def score_sequence(
         amino acid codes (e.g. ``"A"``, ``"N"``, ``"Q"``), values are
         the corresponding frequencies.  Only the 20 standard residues
         (``A C D E F G H I K L M N P Q R S T V W Y``) should be
-        provided; any missing residues default to 0.0.
+        provided. A missing residue counts as 0.0, which is allowed only
+        with ``alpha`` above 0, where the S. cerevisiae background gives it
+        a frequency: a residue with none cannot be scored.
 
         Example::
 
@@ -2078,8 +2146,9 @@ def score_sequence(
         Requires ``alpha < 1.0`` to have any effect (see ``alpha``).
     fg_freqs : dict[str, float], optional
         Foreground (prion-like) amino-acid frequency dictionary, same
-        format as *bg_freqs*.  Defaults to the Alberti et al. 28-domain
-        S. cerevisiae prion frequencies when ``None``.
+        format as *bg_freqs*, but all 20 residues are needed, each above
+        0.0.  Defaults to the Alberti et al. 28-domain S. cerevisiae prion
+        frequencies when ``None``.
 
     Returns
     -------
@@ -2090,8 +2159,13 @@ def score_sequence(
     Raises
     ------
     ValueError
-        If the sequence is empty after stripping stop codons, or if *bg_freqs*
-        is supplied while ``alpha`` is 1.0.
+        If the sequence is empty after stripping stop codons, if *bg_freqs*
+        is supplied while ``alpha`` is 1.0, or if a frequency is given for
+        something other than an amino acid.
+    sparrow.sparrow_exceptions.SparrowException
+        If ``alpha`` is outside 0 to 1, ``core_length`` or a window is not a
+        whole number from 1, a frequency is not a number from 0, or a residue
+        is left with no foreground or background frequency to score it by.
 
     Examples
     --------
@@ -2105,6 +2179,7 @@ def score_sequence(
     >>> len(result.disorder.fi) == result.protein_length
     True
     """
+    _check_settings(alpha, core_length, window_fi, window_papa)
     seq_str, aa = _sequence_to_score(sequence)
     if len(aa) == 0:
         raise ValueError("Empty sequence after stripping stop codons.")
@@ -2161,6 +2236,8 @@ def score_sequences(
         As :func:`score_sequence` does: if any sequence is empty after stripping
         stop codons (all such names are listed, and nothing is scored), or if
         *bg_freqs* is supplied while ``alpha`` is 1.0.
+    sparrow.sparrow_exceptions.SparrowException
+        As :func:`score_sequence` does, for the settings and frequencies.
 
     Examples
     --------
@@ -2172,6 +2249,7 @@ def score_sequences(
     >>> results["protein_A"].protein_length
     180
     """
+    _check_settings(alpha, core_length, window_fi, window_papa)
     bg_list = _freqs_dict_to_list(bg_freqs) if bg_freqs is not None else None
     fg_list = _freqs_dict_to_list(fg_freqs) if fg_freqs is not None else None
     _check_background_weight(bg_list, alpha)
@@ -2242,10 +2320,10 @@ def _print_column_docs() -> None:
         ("PRDaa", "full AA sequence of PRD region"),
         ("FInumaa", "number of AAs predicted disordered by FoldIndex (runs >= 5)"),
         ("FImeanhydro", "mean hydropathicity <H>"),
-        ("FImeancharge", "mean absolute charge <R>"),
+        ("FImeancharge", "mean net charge per residue <R>, D and E counting +1, K and R -1"),
         ("FImeancombo", "FoldIndex whole-protein disorder score"),
         ("FImaxrun", "longest disordered run"),
-        ("PAPAcombo", "signed distance to PAPA decision surface"),
+        ("PAPAcombo", "score the PAPA window is chosen by; the same as PAPAprop"),
         ("PAPAprop", "max PAPA propensity in disordered region"),
         ("PAPAfi", "FI score (avg-of-avg) at PAPA centre"),
         ("PAPAllr", "PLAAC LLR (avg) at PAPA centre"),
@@ -2615,6 +2693,7 @@ def run(cfg: PLAACConfig) -> None:
     if not 0 <= alpha <= 1:
         print("# warning: invalid alpha; using alpha = 1.0", file=sys.stderr)
         alpha = 1.0
+    _check_settings(alpha, cfg.core_length, cfg.window_fi, cfg.window_papa)
 
     # -- Normalise frequencies --
     fg_freq[0] = fg_freq[21] = 0.0
@@ -2625,6 +2704,9 @@ def run(cfg: PLAACConfig) -> None:
 
     # Weighted mixture: alpha * S.cer + (1-alpha) * input
     bg_combo = _normalize([alpha * bg_scer[i] + (1 - alpha) * bg_this[i] for i in range(22)])
+
+    _check_every_residue_can_be_scored(fg_freq, "The foreground")
+    _check_every_residue_can_be_scored(bg_combo, f"The background, at alpha={alpha},")
 
     # Small epsilon for X and * slots so the HMM never sees -inf
     eps = 1e-5

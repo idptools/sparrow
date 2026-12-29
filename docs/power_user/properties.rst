@@ -109,6 +109,11 @@ property function as one batch.
    fcr_profiles = profiles.window_profile(sequences, composition.fraction_charged, window_size=8)
    kappa_profiles = profiles.window_profile(sequences, patterning.kappa, window_size=12)
 
+A kappa profile holds ``-1`` for every window kappa is not defined for: one with
+no positive or no negative residue, or any window shorter than 6 residues.
+Giving ``smooth`` for a profile with any such window raises a
+``SparrowException``, since the ``-1`` marks the window rather than measuring it.
+
 Counting once
 ^^^^^^^^^^^^^
 

@@ -45,9 +45,10 @@ __all__ = ["TILT_TOLERANCE", "fit_tilt"]
 #: null can show.
 TILT_TOLERANCE = 1e-3
 
-# the most L-BFGS iterations allowed; with the yeast proteome as the
-# background, it takes 14 to 34
-_MAX_ITERATIONS = 1000
+# The most times L-BFGS may evaluate the tilted background. With the yeast
+# proteome as the background it takes 35 or so at most; a background that cannot
+# be tilted to the composition would otherwise be searched for thousands.
+_MAX_EVALUATIONS = 200
 
 # How far the log weights may move from where they start, the tilt a
 # background with no grammar would need: a million-fold either way. A
@@ -103,7 +104,7 @@ def fit_tilt(
         jac=True,
         method="L-BFGS-B",
         bounds=bounds,
-        options={"gtol": gradient_tolerance, "ftol": 0.0, "maxiter": _MAX_ITERATIONS},
+        options={"gtol": gradient_tolerance, "ftol": 0.0, "maxfun": _MAX_EVALUATIONS},
     )
 
     _, tilted = log_normalizer(result.x)

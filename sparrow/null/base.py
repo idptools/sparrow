@@ -216,8 +216,8 @@ def read_background(background: BackgroundInput) -> list[str]:
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If the path is not a file, there are no sequences, or an item is
-        neither a string nor a ``Protein``.
+        If the background is none of these, the path is not a file, there are
+        no sequences, or an item is neither a string nor a ``Protein``.
     """
     if isinstance(background, (str, os.PathLike)):
         path = os.fspath(background)
@@ -236,6 +236,11 @@ def read_background(background: BackgroundInput) -> list[str]:
         values: list[str | Protein] = [record[1] for record in records]
     elif isinstance(background, Mapping):
         values = list(background.values())
+    elif isinstance(background, Protein) or not isinstance(background, Iterable):
+        raise SparrowException(
+            f"A background is the path to a FASTA file, or a dict or list of sequences, not a "
+            f"{type(background).__name__}. A background of one sequence is a list of one."
+        )
     else:
         values = list(background)
 

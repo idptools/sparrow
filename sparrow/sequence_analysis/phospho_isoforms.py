@@ -12,7 +12,8 @@ Biophys J. 2017;112(1):16-21); this implementation is by Garrett M. Ginell.
 A sequence with ``n`` candidate sites has ``2**n`` isoforms, so for a sequence
 with more than about twenty S/T/Y residues restrict the sites - with
 ``mode='predict'`` or ``mode='custom'`` - or cap how many may be phosphorylated
-at once with ``phospho_rate``.
+at once with ``phospho_rate``. The memory the isoforms need is worked out before
+any are made, and a request for more than ``max_memory_GB`` is refused.
 
 From a :class:`~sparrow.protein.Protein`, ``Protein.generate_phosphoisoforms``
 calls :func:`phosphoisoforms`.
@@ -30,6 +31,8 @@ Examples
 """
 
 import itertools
+import math
+from decimal import Decimal
 from typing import Any
 
 from sparrow.sparrow_exceptions import SparrowException
@@ -38,6 +41,22 @@ from sparrow.tools.utilities import warn_renamed
 # functions that lost their get_ prefix: old name -> new name. The old names
 # still work, with a DeprecationWarning, for one release.
 _RENAMED_FUNCTIONS = {"get_phosphoisoforms": "phosphoisoforms"}
+
+# How far below a whole number of sites n_sites * phospho_rate may fall and still
+# count as that number. A rate such as 0.29 is not exact in binary, so 100 sites at
+# 0.29 is 28.999999999999996, which would otherwise allow 28 sites rather than 29
+_SITE_COUNT_TOLERANCE = 1e-9
+
+#: The most memory the phosphoisoforms may need, in GB (1e9 bytes), unless the caller
+#: says otherwise. This is about 5.7 million isoforms of 100 residues: 22 sites
+DEFAULT_MAX_MEMORY_GB = 2
+
+_BYTES_PER_GB = 1e9
+
+# Peak memory for each isoform beyond its residues, which take a byte each: the string
+# itself, and the set of sites it was made from. Measured as 185-235 bytes for 16 to 20
+# sites and 40 to 600 residues, and rounded up
+_BYTES_PER_ISOFORM = 250
 
 
 ## -----------------------------------------
@@ -102,6 +121,114 @@ def _all_phosphosites(sequence):
     return sites
 
 
+## ----------------------------------------
+##
+def _candidate_sites(protein, mode, phosphosites):
+    """The positions that may be phosphorylated, for each way of choosing them.
+
+    Parameters
+    ----------
+    protein : sparrow.protein.Protein
+        The protein.
+    mode, phosphosites
+        As for :func:`phosphoisoforms`.
+
+    Returns
+    -------
+    list of int
+        0-indexed positions.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``mode`` is not valid, or is ``'custom'`` with no ``phosphosites``.
+    """
+    if mode == "all":
+        return _all_phosphosites(protein.sequence)
+    if mode == "predict":
+        return _predict_all_phosphosites(protein)
+    if mode == "custom":
+        if phosphosites is None:
+            raise SparrowException("To use mode='custom' the phosphosites keyword must be defined")
+        return phosphosites
+    raise SparrowException(f"Invalid mode passed [{mode}]. Must be one of: 'all', 'predict', 'custom'")
+
+
+## ----------------------------------------
+##
+def _most_sites_on(n_sites, phospho_rate):
+    """The most sites that may be phosphorylated at once.
+
+    Parameters
+    ----------
+    n_sites : int
+        The number of candidate sites.
+    phospho_rate : float
+        As for :func:`phosphoisoforms`.
+
+    Returns
+    -------
+    int
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``phospho_rate`` is not between 0 and 1.
+    """
+    # without this check an out-of-range rate silently yields an empty list (for a
+    # negative rate) or the full 2^n set (for a rate above 1)
+    if phospho_rate < 0 or phospho_rate > 1:
+        raise SparrowException(f"phospho_rate must be between 0 and 1 (got {phospho_rate})")
+    return int(n_sites * phospho_rate + _SITE_COUNT_TOLERANCE)
+
+
+## ----------------------------------------
+##
+def check_isoforms_fit_in_memory(
+    proteins, mode="all", phospho_rate=1, phosphosites=None, max_memory_GB=DEFAULT_MAX_MEMORY_GB
+):
+    """Check that every phosphoisoform of some proteins would fit in memory together, without making any.
+
+    The number of isoforms doubles with each site, so a protein with 36 S, T and
+    Y residues has 69 billion of them, which would take every byte the computer
+    has. :func:`phosphoisoforms` checks one protein with this, and
+    :func:`sparrow.batch` a whole batch.
+
+    Parameters
+    ----------
+    proteins : list of sparrow.protein.Protein
+        The proteins.
+    mode, phospho_rate, phosphosites, max_memory_GB
+        As for :func:`phosphoisoforms`. The limit is on all the proteins together.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If the isoforms would need more than ``max_memory_GB``, or the other
+        arguments are not valid.
+    """
+    n_isoforms = 0
+    n_bytes = 0
+    most_sites = 0
+    for protein in proteins:
+        n_sites = len(_candidate_sites(protein, mode, phosphosites))
+        # the number of ways to choose which sites are on, for each number of them allowed
+        count = sum(math.comb(n_sites, number_on) for number_on in range(_most_sites_on(n_sites, phospho_rate) + 1))
+        n_isoforms += count
+        n_bytes += count * (len(protein.sequence) + _BYTES_PER_ISOFORM)
+        most_sites = max(most_sites, n_sites)
+
+    if n_bytes > max_memory_GB * _BYTES_PER_GB:
+        # the numbers can have thousands of digits, which a Decimal can write as a power of ten
+        n_gigabytes = Decimal(n_bytes) / Decimal(_BYTES_PER_GB)
+        raise SparrowException(
+            f"There would be {Decimal(n_isoforms):.1e} phosphoisoforms, needing about {n_gigabytes:.1e} GB of memory, "
+            f"which is over the limit of {max_memory_GB} GB. The number doubles with each candidate site, and there "
+            f"are {most_sites} in one sequence. Use phospho_rate to limit how many are phosphorylated at once, "
+            "mode='predict' or mode='custom' to have fewer candidates, or max_memory_GB to raise the limit."
+        )
+
+
 ## -----------------------------------
 ##
 def _build_phosphoSeqome(sequence, phosphosites, phospho_rate=1):
@@ -137,11 +264,6 @@ def _build_phosphoSeqome(sequence, phosphosites, phospho_rate=1):
         outside the sequence.
     """
 
-    # without this check an out-of-range rate silently yields an empty list (for a
-    # negative rate) or the full 2^n set (for a rate above 1)
-    if phospho_rate < 0 or phospho_rate > 1:
-        raise SparrowException(f"phospho_rate must be between 0 and 1 (got {phospho_rate})")
-
     for site in phosphosites:
         if site < 0 or site >= len(sequence):
             raise SparrowException(
@@ -149,35 +271,37 @@ def _build_phosphoSeqome(sequence, phosphosites, phospho_rate=1):
                 f"(length {len(sequence)}). Indices are expected to be 0-based."
             )
 
-    _max_phospho_number = int(len(phosphosites) * phospho_rate)
-    ## GET ALL phospho-sequence combinations
+    n_sites = len(phosphosites)
+    _max_phospho_number = _most_sites_on(n_sites, phospho_rate)
+
+    # every set of sites that can be ON together, each as indices into phosphosites.
+    # Only the sets allowed are made: all 2^n of them would take far too long for a
+    # protein with many sites, however few phospho_rate allows at once
+    phosphostates = []
+    for number_on in range(_max_phospho_number + 1):
+        phosphostates.extend(itertools.combinations(range(n_sites), number_on))
+
+    # the isoforms are in binary counting order, a site being 1 if it is ON and the
+    # last site changing fastest: none, the last, the last but one, the last two...
+    phosphostates.sort(key=lambda sites_on: sum(1 << (n_sites - 1 - indx) for indx in sites_on))
+
     phosphoSeqome = []
-    for phosphostatus in itertools.product("01", repeat=len(phosphosites)):
-        if phosphostatus.count("1") > _max_phospho_number:
-            continue
+    for sites_on in phosphostates:
         newseq = list(sequence)
 
-        indx = 0
-        # look over each element in our phosphosite on/off list
-        for i in phosphostatus:
-            # if that element is ON
-            if int(i) == 1:
-                # set the AA at that position to a negative residue (we use E but
-                # could be D)
-                newseq[phosphosites[indx]] = "E"
-            indx = indx + 1
+        # set the AA at each ON position to a negative residue (we use E but could
+        # be D), so each sequence represents a different phosphostate
+        for indx in sites_on:
+            newseq[phosphosites[indx]] = "E"
 
-        # now we've replaced some number of T/Y/S with E representing a different
-        # phosphostate
-        newseq = "".join(newseq)
-        phosphoSeqome.append(newseq)
+        phosphoSeqome.append("".join(newseq))
 
     return phosphoSeqome
 
 
 ## -----------------------------------
 ##
-def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None):
+def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None, max_memory_GB=DEFAULT_MAX_MEMORY_GB):
     """Every phosphoisoform of a protein, with phosphorylated sites replaced by E.
 
     Replacing a phosphorylated residue with the phosphomimetic glutamate gives an
@@ -198,11 +322,15 @@ def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None):
     phospho_rate : float, optional
         The largest fraction of the candidate sites phosphorylated in any one
         isoform, between 0 and 1: isoforms have at most
-        ``int(n_sites * phospho_rate)`` sites changed. Default 1, which allows
-        every combination.
+        ``n_sites * phospho_rate`` sites changed, rounded down. Default 1,
+        which allows every combination.
     phosphosites : list of int, optional
         0-indexed positions of the candidate sites, used only (and required) with
         ``mode='custom'``. They need not be S, T or Y. Default None.
+    max_memory_GB : float, optional
+        The most memory the isoforms may need, in GB. It is worked out before any
+        are made, and a request for more is refused. Default 2, which is every
+        combination of 22 sites for a sequence of 100 residues.
 
     Returns
     -------
@@ -215,7 +343,8 @@ def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None):
     sparrow.sparrow_exceptions.SparrowException
         If ``mode`` is not one of 'all', 'predict' or 'custom'; if
         ``mode='custom'`` but no ``phosphosites`` were given; if ``phospho_rate``
-        is outside 0-1; or if a phosphosite index falls outside the sequence.
+        is outside 0-1; if a phosphosite index falls outside the sequence; or if
+        the isoforms would need more than ``max_memory_GB``.
 
     Examples
     --------
@@ -228,21 +357,9 @@ def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None):
     ['MSAPTEEY', 'MEAPTEEY']
     """
 
-    # get phosphosite positions
-    if mode == "all":
-        _phosphosites = _all_phosphosites(protein.sequence)
-    elif mode == "predict":
-        _phosphosites = _predict_all_phosphosites(protein)
-    elif mode == "custom":
-        if phosphosites is not None:
-            _phosphosites = phosphosites
-        else:
-            raise SparrowException("To use mode='custom' the phosphosites keyword must be defined")
-    else:
-        raise SparrowException(f"Invalid mode passed [{mode}]. Must be one of: 'all', 'predict', 'custom'")
-
-    # generate all phospho-Isoforms
-    return _build_phosphoSeqome(protein.sequence, _phosphosites, phospho_rate=phospho_rate)
+    check_isoforms_fit_in_memory([protein], mode, phospho_rate, phosphosites, max_memory_GB)
+    sites = _candidate_sites(protein, mode, phosphosites)
+    return _build_phosphoSeqome(protein.sequence, sites, phospho_rate=phospho_rate)
 
 
 def __getattr__(name: str) -> Any:

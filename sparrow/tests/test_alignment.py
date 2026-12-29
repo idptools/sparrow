@@ -82,3 +82,19 @@ def test_save_msa_round_trips(proteins, tmp_path):
     written = protfasta.read_fasta(str(target), alignment=True)
     assert set(written) == set(SEQUENCES)
     assert len({len(v) for v in written.values()}) == 1
+
+
+def test_html_display_warns_of_invalid_residues_but_not_of_gaps(proteins, capsys):
+    pytest.importorskip("IPython", reason="IPython shows the HTML")
+    aligned = SequenceAlignment(proteins)
+    assert any(b"-" in row.sequence for row in aligned.alignment), "nothing to test without a gap"
+    aligned.display_msa(html=True)
+    assert "Warning" not in capsys.readouterr().out
+
+    with_unknown = {name: Protein(sequence) for name, sequence in SEQUENCES.items()} | {
+        "delta": Protein("MEEEKKKXSSST")
+    }
+    SequenceAlignment(with_unknown).display_msa(html=True)
+    warnings_printed = [line for line in capsys.readouterr().out.splitlines() if "Warning" in line]
+    assert len(warnings_printed) == 1
+    assert "(X)" in warnings_printed[0]

@@ -161,6 +161,12 @@ def test_each_peptide_bond_loses_one_water():
     assert composition.molecular_weight("GAS")[0] == pytest.approx(expected)
 
 
+def test_isomers_weigh_the_same():
+    # leucine and isoleucine are both C6H13NO2, 131.2 Da
+    assert amino_acids.AA_MOLECULAR_WEIGHT["L"] == amino_acids.AA_MOLECULAR_WEIGHT["I"] == 131.2
+    assert composition.molecular_weight("L" * 10)[0] == composition.molecular_weight("I" * 10)[0]
+
+
 def test_empty_sequence_weighs_nothing():
     assert composition.molecular_weight("")[0] == 0.0
 

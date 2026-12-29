@@ -8,6 +8,7 @@ loudly. The notebook is MIT-licensed, like the rest of the GIN resource; see
 """
 
 import csv
+import pickle
 import warnings
 from pathlib import Path
 
@@ -20,7 +21,9 @@ from sparrow.nardini import (
     GIN_CLIP,
     GIN_REFERENCES,
     REFERENCE_SPECIES,
+    TYPES_8,
     assign_gin_clusters,
+    build_gin_reference,
     composition_feature_names,
     gin_cluster_definitions,
     load_gin_reference,
@@ -107,8 +110,16 @@ def test_reference_background_accepts_latin_name():
     assert np.array_equal(by_key.mean, by_latin.mean)
 
 
-def test_reference_background_is_cached():
-    assert load_reference_background("human") is load_reference_background("human")
+def test_changing_a_reference_background_does_not_change_the_next_one():
+    background = load_reference_background("human")
+    expected = background.std.copy()
+
+    background.std[0] = 1e6
+    background.metadata["species"] = "Mus musculus"
+
+    again = load_reference_background("human")
+    assert np.array_equal(again.std, expected)
+    assert again.metadata["species"] == "Homo sapiens"
 
 
 def test_reference_background_unknown_species_raises():
@@ -165,16 +176,40 @@ def test_gin_reference_feature_order_matches_sparrow(name):
     assert list(reference.feature_names) == expected
 
 
-def test_gin_reference_is_cached():
-    assert load_gin_reference() is load_gin_reference()
-    assert load_gin_reference("scramble") is load_gin_reference(" Scramble ")
+def test_changing_a_gin_reference_does_not_change_the_next_one(gin_result):
+    expected = assign_gin_clusters(gin_result)
+
+    reference = load_gin_reference()
+    reference.centroids[:] = 0
+    reference.descriptions[7] = "changed"
+    # an assignment holds the reference it used, which is the caller's to change too
+    expected.reference.centroids[:] = 0
+
+    again = assign_gin_clusters(gin_result)
+    assert np.array_equal(again.all_distances, expected.all_distances)
+    assert load_gin_reference().describe(7) == "D/E-tracts"
+
+
+def test_gin_reference_name_ignores_case_and_spaces():
+    assert np.array_equal(load_gin_reference("scramble").centroids, load_gin_reference(" Scramble ").centroids)
+
+
+def test_bundled_references_and_backgrounds_survive_pickling():
+    """nardini_proteins sends the background to its worker processes this way."""
+    background = load_reference_background("human")
+    reference = load_gin_reference()
+
+    assert np.array_equal(pickle.loads(pickle.dumps(background)).std, background.std)
+    copied = pickle.loads(pickle.dumps(reference))
+    assert np.array_equal(copied.centroids, reference.centroids)
+    assert copied.settings == reference.settings
 
 
 def test_only_references_that_match_sparrow_vectors_are_bundled():
     """Every bundled reference must be fit to vectors sparrow can compute."""
     assert set(GIN_REFERENCES) == {"analytical", "scramble"}
     assert DEFAULT_GIN_REFERENCE == "analytical"
-    assert load_gin_reference() is load_gin_reference("analytical")
+    assert load_gin_reference().null_method == "analytical"
 
     for name in GIN_REFERENCES:
         assert load_gin_reference(name).metadata["window_convention"] == "n - b + 1 complete windows"
@@ -403,7 +438,7 @@ def test_reference_can_be_given_by_name(scramble_result):
     by_object = assign_gin_clusters(scramble_result, reference=load_gin_reference("scramble"))
     via_result = scramble_result.gin_clusters(reference="scramble")
 
-    assert by_name.reference is load_gin_reference("scramble")
+    assert by_name.reference.null_method == "scramble"
     assert np.array_equal(by_name.all_distances, by_object.all_distances)
     assert np.array_equal(by_name.all_distances, via_result.all_distances)
 
@@ -436,6 +471,71 @@ def test_assignment_requires_composition_block():
 
     with pytest.raises(SparrowException, match="full 90-feature"):
         patterning_only.gin_clusters()
+
+
+@pytest.mark.filterwarnings("ignore::sparrow.sparrow_exceptions.ClusteringQualityWarning")
+def test_patterning_only_vectors_work_with_a_patterning_only_reference(gin_result):
+    """Clusters can be built without a background, so they have to be usable too."""
+    patterning_only = nardini_vectors(dict(zip(gin_result.names, gin_result.sequences)))
+    reference = build_gin_reference(patterning_only, k=2, seed=0)
+
+    assignment = assign_gin_clusters(patterning_only, reference=reference)
+
+    from_array = assign_gin_clusters(patterning_only.zscores, reference=reference)
+    assert np.array_equal(assignment.clusters, from_array.clusters)
+    assert np.all(np.isnan(assignment.composition_rms_z))
+    assert np.array_equal(patterning_only.gin_clusters(reference=reference).clusters, assignment.clusters)
+
+
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"blob_size": 10}, "blob_size=10 against centroids built with blob_size=5"),
+        ({"min_fraction": 0.02}, "min_fraction=0.02 against centroids built with min_fraction=0.1"),
+        # the same eight types in another order put every patterning feature in the wrong column
+        ({"typeset": dict(sorted(TYPES_8.items()))}, "typeset='ala=A aro=FWY .*' against .* typeset='8'"),
+    ],
+)
+def test_vectors_with_other_settings_are_refused(options, message):
+    vectors = nardini_vectors({"a": NOTEBOOK_IDR}, background=load_reference_background("human"), **options)
+
+    with pytest.raises(SparrowException, match=message):
+        assign_gin_clusters(vectors)
+
+    # a reference that does not record its settings has nothing to check against
+    unrecorded = load_gin_reference()
+    unrecorded.settings = None
+    assert len(assign_gin_clusters(vectors, reference=unrecorded)) == 1
+
+
+def test_default_typeset_given_as_a_dict_is_accepted(gin_result):
+    vectors = nardini_vectors(
+        dict(zip(gin_result.names, gin_result.sequences)),
+        background=load_reference_background("human"),
+        typeset={name: sorted(residues) for name, residues in TYPES_8.items()},
+    )
+    assert np.array_equal(assign_gin_clusters(vectors).clusters, assign_gin_clusters(gin_result).clusters)
+
+
+@pytest.mark.filterwarnings("ignore::sparrow.sparrow_exceptions.ClusteringQualityWarning")
+def test_window_size_does_not_matter_for_iwd_vectors(gin_result):
+    sequences = dict(zip(gin_result.names, gin_result.sequences))
+    background = load_reference_background("human")
+    default = nardini_vectors(sequences, background=background, backend="iwd")
+    other_window = nardini_vectors(sequences, background=background, backend="iwd", blob_size=9)
+    reference = build_gin_reference(default, k=2, seed=0)
+
+    expected = assign_gin_clusters(default, reference=reference).clusters
+    assert np.array_equal(assign_gin_clusters(other_window, reference=reference).clusters, expected)
+
+
+def test_nan_is_refused():
+    """Nothing but NaN used to be cluster 0, at distance 0 and marked typical."""
+    vectors = np.zeros((3, 90))
+    vectors[1, 40] = np.nan
+
+    with pytest.raises(SparrowException, match="1 of 3 vectors contain NaN, the first being 'seq_1'"):
+        assign_gin_clusters(vectors, reference="analytical")
 
 
 def test_assignment_rejects_wrong_width():
@@ -476,8 +576,8 @@ def test_assignment_rejects_non_nardini_backend(backend, method):
 
 def test_default_reference_matches_how_the_vectors_were_computed(gin_result, scramble_result):
     """Each null method has its own refit centroids, and assignment must pick the right ones."""
-    assert gin_result.gin_clusters().reference is load_gin_reference("analytical")
-    assert scramble_result.gin_clusters().reference is load_gin_reference("scramble")
+    assert gin_result.gin_clusters().reference.null_method == "analytical"
+    assert scramble_result.gin_clusters().reference.null_method == "scramble"
 
 
 @pytest.mark.parametrize("null_method,wrong", [("analytical", "scramble"), ("scramble", "analytical")])
@@ -493,7 +593,7 @@ def test_bare_array_warns_unless_the_reference_is_named(gin_result):
     """An array has lost its null method, so choosing centroids for it cannot be silent."""
     with pytest.warns(SparrowWarning, match="reference='scramble'"):
         assumed = assign_gin_clusters(gin_result.zscores)
-    assert assumed.reference is load_gin_reference("analytical")
+    assert assumed.reference.null_method == "analytical"
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")

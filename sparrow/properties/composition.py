@@ -423,7 +423,11 @@ def mean_scale(sequences: Batch, scale: Mapping[str, float | None]) -> NDArray[n
 
 
 def hydrophobicity(sequences: Batch) -> NDArray[np.float64]:
-    """Mean Kyte-Doolittle hydrophobicity (:data:`sparrow.data.amino_acids.AA_hydro_KD`)."""
+    """Mean Kyte-Doolittle hydrophobicity (:data:`sparrow.data.amino_acids.AA_hydro_KD`).
+
+    The scale is shifted by +4.5 from the published one, so it runs from 0 (R) to
+    9 (I) rather than from -4.5 to 4.5.
+    """
     return _mean_of_values(as_counts(sequences), _KYTE_DOOLITTLE)
 
 
