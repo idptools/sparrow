@@ -38,7 +38,8 @@ sequence. The batch is split into groups of equal length
 scored as one ``(k, length)`` array. Grouping by exact length, rather than
 padding to a common one, keeps every sequence's value independent of what else is
 in the batch: a padded row would be summed in a different order and differ in
-the last bit.
+the last bit. (:func:`patterning_percentile` and the two charge-weighted IWDs score
+one sequence at a time.)
 """
 
 from __future__ import annotations
@@ -93,6 +94,9 @@ _SHUFFLE_BLOCK = 512
 #: really differ are much further apart: the closest two found among shuffles of
 #: sequences of 20 to 3,000 residues, with windows of 3 to 20, differed by 3e-8.
 PERCENTILE_TIE_TOLERANCE = 1e-12
+
+# the ASCII code of each residue code, for shd, whose scale is looked up by character
+_RESIDUE_ASCII_CODES = encoding.ascii_codes("".join(encoding.RESIDUES))
 
 #: Sentinel :func:`kappa_x` returns when kappa is undefined for a sequence.
 KAPPA_UNDEFINED = -1.0
@@ -1056,8 +1060,35 @@ def _hydropathy_table(scale: Mapping[str, float], batch: Sequence[str]) -> NDArr
     return table
 
 
+def _characters_by_length(batch: Sequence[str]) -> list[tuple[NDArray[np.int64], NDArray[np.uint8]]]:
+    """The batch as ASCII codes, split into groups of sequences that share a length.
+
+    What :meth:`~sparrow.properties.encoding.EncodedBatch.by_length` does, for
+    sequences in any alphabet rather than the 20 standard residues.
+
+    Parameters
+    ----------
+    batch : sequence of str
+        The sequences.
+
+    Returns
+    -------
+    list of tuple
+        One ``(indices, characters)`` pair per distinct length: the positions of
+        those sequences in the batch, and their ASCII codes, of shape
+        ``(len(indices), length)``.
+    """
+    by_length: dict[int, list[int]] = {}
+    for index, sequence in enumerate(batch):
+        by_length.setdefault(len(sequence), []).append(index)
+    return [
+        (np.array(indices, dtype=np.int64), np.stack([encoding.ascii_codes(batch[index]) for index in indices]))
+        for indices in by_length.values()
+    ]
+
+
 def shd(
-    sequences: str | Sequence[str],
+    sequences: str | Sequence[str] | encoding.EncodedBatch,
     hydropathy: Mapping[str, float] | None = None,
 ) -> NDArray[np.float64]:
     """Sequence hydropathy decoration (SHD) of Zheng et al.
@@ -1071,7 +1102,7 @@ def shd(
 
     Parameters
     ----------
-    sequences : str or sequence of str
+    sequences : str, sequence of str, or EncodedBatch
         The batch.
     hydropathy : mapping of str to float, optional
         Value of each character. Default the HPS model's hydropathy
@@ -1095,18 +1126,23 @@ def shd(
     complements charge patterning to describe conformational preferences of
     disordered proteins. J Phys Chem Lett. 2020;11(9):3408-3415.
     """
-    batch = encoding.as_batch(sequences)
-    table = _hydropathy_table(amino_acids.AA_hydro_HPS if hydropathy is None else hydropathy, batch)
+    scale = amino_acids.AA_hydro_HPS if hydropathy is None else hydropathy
+    if isinstance(sequences, encoding.EncodedBatch):
+        n_sequences = len(sequences)
+        table = _hydropathy_table(scale, [encoding.RESIDUES[code] for code in np.unique(sequences.codes)])
+        groups = [(indices, _RESIDUE_ASCII_CODES[codes]) for indices, codes in sequences.by_length()]
+    else:
+        batch = encoding.as_batch(sequences)
+        n_sequences = len(batch)
+        table = _hydropathy_table(scale, batch)
+        groups = _characters_by_length(batch)
 
-    result = np.zeros(len(batch), dtype=np.float64)
-    by_length: dict[int, list[int]] = {}
-    for index, sequence in enumerate(batch):
-        by_length.setdefault(len(sequence), []).append(index)
-
-    for length, indices in by_length.items():
+    result = np.zeros(n_sequences, dtype=np.float64)
+    for indices, characters in groups:
+        length = characters.shape[1]
         if length < 2:
             continue
-        values = table[np.stack([encoding.ascii_codes(batch[i]) for i in indices])]
+        values = table[characters]
 
         # sum_d (1/d) [ sum_{m >= d} h_m + sum_{n <= N-1-d} h_n ], both prefix sums
         prefix = np.concatenate([np.zeros((len(indices), 1)), np.cumsum(values, axis=1)], axis=1)

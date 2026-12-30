@@ -113,8 +113,8 @@ or always, the sequence itself. In 2,000 nulls each:
 
 ``MEEEKKKKSSSTTTDDDQQQQ`` has each residue in one run, so its only dipeptides
 are the ones inside the runs and one joining each run to the next, and there
-is just one way to spell them out. The model does not refuse such sequences - they are a true
-answer, that the k-lets fix the sequence - but a null distribution with one
+is just one way to spell them out. The model does not refuse such sequences. It is a
+true answer, that the k-lets fix the sequence, but a null distribution with one
 member is no distribution at all. ``len(set(nulls))`` says how many different
 nulls there are.
 
@@ -129,7 +129,7 @@ integer; anything else raises when the model is made.
 Speed
 -----
 
-A dipeptide shuffle of a 254-residue sequence takes about 0.15 ms. Each null is
+A dipeptide shuffle of a 254-residue sequence takes about 0.2 ms. Each null is
 a walk of single random choices, which the model makes with Python's own
 random number generator, seeded from NumPy's, since that is far faster for one
 choice at a time.
@@ -140,8 +140,9 @@ When to use it
 The k-let shuffle is the strictest of the shuffles: the nulls share everything
 local with the sequence, so a feature that differs from theirs is one that only
 the arrangement of the sequence over longer distances gives it. A dipeptide
-shuffle is the usual choice; ``k=3`` keeps so much that most sequences of a few
-dozen residues have few nulls, as above.
+shuffle is the usual choice. ``k=3`` keeps so much that most natural sequences of a few
+dozen residues have only a handful of nulls, or none but themselves; the sequence above,
+with its many runs, has far more than most.
 
 References
 ----------
@@ -156,7 +157,7 @@ Kandel D, Matias Y, Unger R, Winkler P (1996) Shuffling biological sequences.
 Wilson DB (1996) Generating random spanning trees more quickly than the cover
 time. *Proc 28th ACM Symp Theory Comput* 296-303.
 
-Jiang M, Anderson J, Gillespie J, Mayo M (2008) uShuffle: a useful tool for
+Jiang M, Anderson J, Gillespie J, Mayne M (2008) uShuffle: a useful tool for
 shuffling biological sequences while preserving the k-let counts. *BMC
 Bioinformatics* 9:192.
 

@@ -3,15 +3,15 @@
 Each null model keeps something about a sequence and makes the rest random,
 and they differ in what they keep:
 
-* :class:`BlockShuffle` - the sequence cut into blocks of ``k`` residues,
+* :class:`~sparrow.null.block_shuffle.BlockShuffle` - the sequence cut into blocks of ``k`` residues,
   shuffled. Keeps the composition, and the neighbours each residue has inside
   its block. Needs no background.
-* :class:`KletShuffle` - a shuffle with exactly the sequence's count of every
+* :class:`~sparrow.null.klet_shuffle.KletShuffle` - a shuffle with exactly the sequence's count of every
   run of ``k`` residues (every dipeptide, with ``k=2``). Needs no background.
-* :class:`KmerBackground` - the sequence's composition, rebuilt from blocks
+* :class:`~sparrow.null.kmer_background.KmerBackground` - the sequence's composition, rebuilt from blocks
   drawn from the k-mers of a background of natural sequences, so with the
   background's local grammar in place of its own.
-* :class:`MarkovBackground` - the sequence's composition, drawn residue by
+* :class:`~sparrow.null.markov_background.MarkovBackground` - the sequence's composition, drawn residue by
   residue from a background's Markov chain: the background's grammar again,
   with no joins between blocks.
 

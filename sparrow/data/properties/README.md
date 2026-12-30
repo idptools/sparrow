@@ -12,9 +12,7 @@ have been folded into the same format (see [Added entries](#added-entries)).
 | `aaindex2.json` | pairwise substitution / mutation matrices | 105 | `matrix[i][j]` |
 | `aaindex3.json` | pairwise contact / statistical potentials | 50 | `matrix[i][j]` |
 
-Every entry retains its `description` and literature `reference` so that
-downstream code (e.g. sparrow linear-profile docstrings) can cite the source of
-each scale.
+Every entry keeps its `description`, authors, title and journal, and a `reference` (a PMID) where AAindex gives one, so that the source of each scale can be cited.
 
 ## How sparrow uses them
 
@@ -164,8 +162,4 @@ aaindex1["KYTJ820101"]["values"]["W"]     # -0.9
 
 ## Provenance / regeneration
 
-The JSON files are generated from the raw AAindex flat files and the added
-sources by the scripts under `tools/sparrow/aaindex/` (`parse_aaindex.py`,
-`add_stickiness.py`, `add_pairwise.py`, `add_cao_stickiness.py`,
-`add_idr_matrices.py`). Those scripts are the source of truth; regenerate and
-copy the resulting `aaindex{1,2,3}.json` here if the underlying data changes.
+The JSON files are generated from the raw AAindex flat files and the added sources by a set of scripts (`parse_aaindex.py`, `add_stickiness.py`, `add_pairwise.py`, `add_cao_stickiness.py` and `add_idr_matrices.py`) that are kept in the lab's `aaindex` folder, outside this repository. If the underlying data changes, regenerate the files with those and copy the resulting `aaindex{1,2,3}.json` here, rather than editing them by hand.

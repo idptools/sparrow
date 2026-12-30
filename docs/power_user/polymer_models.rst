@@ -44,15 +44,6 @@ parameters a ``Polymeric`` method fixes.
 Every distance is in Angstroms, and a distribution is two arrays, the distances
 and the probability of each.
 
-Old names
----------
-
-The Zheng *et al.* estimates used to be ``compute_nu_zheng2020`` and
-``compute_rg_zheng2020``, in ``sparrow.polymer.scaling_parameters``. They are
-now :func:`sparrow.polymer.zheng2020.scaling_exponent` and
-:func:`sparrow.polymer.zheng2020.radius_of_gyration`; the old names still work,
-with a ``DeprecationWarning``, and will be removed in a future release.
-
 Reference
 ---------
 

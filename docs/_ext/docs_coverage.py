@@ -43,10 +43,8 @@ DOCUMENTED_CLASSES = {
 
 # Public modules the API reference leaves out, each with its reason
 NOT_DOCUMENTED: dict[str, str] = {
-    "sparrow.polymer.scaling_parameters": (
-        "deprecated: it only forwards the old Zheng et al. names to sparrow.polymer.zheng2020, with a "
-        "DeprecationWarning, and the old names are given on the polymer models page"
-    ),
+    "sparrow.polymer.scaling_parameters": "deprecated: it only forwards to sparrow.polymer.zheng2020",
+    "sparrow.predictors.batch_predict": "deprecated: it only forwards to sparrow.predictors.batch_predictor",
 }
 
 # The package whose modules are checked, and the subpackage the check skips

@@ -1,6 +1,6 @@
 """Refit the GIN cluster centroids to sparrow's corrected NARDINI windows.
 
-The published GIN centroids (Ruff et al. 2025) were fit to NARDINI+ vectors whose
+The published GIN centroids (Ruff et al. 2026) were fit to NARDINI+ vectors whose
 patterning block came from the ``nardini`` package, which scores ``n - b + 2``
 windows per sequence: the ``n - b + 1`` complete windows plus one holding only the
 last ``b - 1`` residues, still divided by ``b``. sparrow scores the complete windows
@@ -103,7 +103,7 @@ CITATION = (
     "Ruff, K. M., King, M. R., Ying, A. W., Liu, V., Pant, A., Lieberman, W. E., "
     "Shinn, M. K., Su, X., Kadoch, C. & Pappu, R. V. Molecular grammars of "
     "predicted intrinsically disordered regions that span the human proteome. "
-    "Cell (2025)."
+    "Cell 189, 323-342.e17 (2026)."
 )
 
 

@@ -28,6 +28,8 @@ pyfamsa==0.7.0
 tqdm==4.70.0
 ipython==9.16.1
 matplotlib==3.10.3
+packaging==26.4
+urllib3==2.8.0
 
 # test extra
 pytest==9.1.1

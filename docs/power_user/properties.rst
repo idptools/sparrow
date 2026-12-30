@@ -1,8 +1,8 @@
 Sequence Properties in Batches (``sparrow.properties``)
 =======================================================
 
-Every sequence parameter sparrow calculates -- from FCR and kappa to the patch
-fractions, SCD and the linear profiles -- is calculated in one place,
+Every sequence parameter sparrow calculates - from FCR and kappa to the patch
+fractions, SCD and the linear profiles - is calculated in one place,
 :mod:`sparrow.properties`. :class:`~sparrow.protein.Protein` and
 :mod:`sparrow.nardini` both call into it rather than carrying arithmetic of
 their own.
@@ -36,8 +36,8 @@ whole batch, by name:
 The names are the ``Protein`` property names, listed in
 :data:`~sparrow.properties.PROPERTY_NAMES`, and ``table[name][i]`` is exactly
 ``getattr(Protein(sequences[i]), name)``. The batch is encoded and counted once,
-however many properties are asked for. For the 24,508 human IDRs, all 20
-properties take 0.28 s this way, against 7.3 s with one ``Protein`` per IDR.
+however many properties are asked for. All 20 properties of the 24,508 human IDRs take
+about half a second this way, against about 20 seconds with one ``Protein`` per IDR.
 
 Because the result is a dictionary of arrays, writing it out needs nothing more
 than NumPy:
@@ -62,13 +62,13 @@ itself. The ones that take arguments are the batch counterparts of the
 
    * - ``Protein``
      - ``sparrow.properties``
-   * - ``p.compute_residue_fractions(residues)``
+   * - ``p.compute_residue_fractions(residue_selector)``
      - :func:`~sparrow.properties.composition.fraction_in_set`
    * - ``p.charge_at_pH(pH, normalize)``
      - :func:`~sparrow.properties.charge.charge_at_pH`
    * - ``p.compute_kappa_x(group1, group2, window_size, flatten)``
      - :func:`~sparrow.properties.patterning.kappa_x`
-   * - ``p.compute_iwd(residues)``
+   * - ``p.compute_iwd(target_residues)``
      - :func:`~sparrow.properties.patterning.iwd`
    * - ``p.compute_iwd_charged_weighted(charge)``
      - :func:`~sparrow.properties.patterning.iwd_charged_weighted`
@@ -76,15 +76,15 @@ itself. The ones that take arguments are the batch counterparts of the
      - :func:`~sparrow.properties.patterning.bivariate_iwd_charged_weighted`
    * - ``p.compute_SCD_x(group1, group2)``
      - :func:`~sparrow.properties.patterning.scd`
-   * - ``p.compute_SHD_custom(scale)``
+   * - ``p.compute_SHD_custom(hydro_dict)``
      - :func:`~sparrow.properties.patterning.shd`
-   * - ``p.compute_patch_fraction(residues, ...)``
+   * - ``p.compute_patch_fraction(residue_selector, ...)``
      - :func:`~sparrow.properties.patches.patch_fraction`
    * - ``p.linear_sequence_profile(mode, ...)``
      - :func:`~sparrow.properties.profiles.window_profile`
-   * - ``p.linear_composition_profile(residues, ...)``
+   * - ``p.linear_composition_profile(composition_list, ...)``
      - :func:`~sparrow.properties.profiles.fraction_profile`
-   * - ``p.linear_property_profile(index, ...)``
+   * - ``p.linear_property_profile(mode, ...)``
      - :func:`~sparrow.properties.profiles.scale_profile`
 
 .. code-block:: python
@@ -96,11 +96,11 @@ itself. The ones that take arguments are the batch counterparts of the
    aromatic_clustering = iwd(sequences, ["F", "W", "Y"])
    s_patches = patch_fraction(sequences, "S")
 
-The linear profiles return a list with one profile per sequence -- a list rather
+The linear profiles return a list with one profile per sequence - a list rather
 than one array, because sequences of different lengths have profiles of
-different lengths. :func:`~sparrow.properties.profiles.window_profile` profiles
-*any* of the batch properties: every window of every sequence is handed to the
-property function as one batch.
+different lengths. :func:`~sparrow.properties.profiles.window_profile` profiles any of
+the properties: every window of every sequence is handed to the property function as one
+batch.
 
 .. code-block:: python
 
@@ -131,7 +131,7 @@ time, count once and pass the counts:
    mass = molecular_weight(counts)
 
 The functions in :mod:`~sparrow.properties.composition` and
-:mod:`~sparrow.properties.charge` take counts; the rest take an encoded batch
+:mod:`~sparrow.properties.charge` take counts. The rest take an encoded batch
 from :func:`~sparrow.properties.encoding.encode_batch`, which likewise saves encoding the
 sequences more than once. :func:`~sparrow.properties.compute` does both for you.
 
@@ -149,14 +149,14 @@ What a batch can be
 * **Empty sequences** have every fraction, their SEG complexity, molecular weight,
   SCD, SHD and R/K and E/D ratios equal to 0.0, a mean hydrophobicity or PPII
   propensity of NaN (there is nothing to average), a kappa of -1, and an
-  isoelectric point of 7.0 -- as does any sequence with no titratable residues,
+  isoelectric point of 7.0 - as does any sequence with no titratable residues,
   whose charge is zero at every pH. A profile needs a sequence at least as long as
   its window.
 
 The same answer alone or in a batch
 -----------------------------------
 
-A sequence gets the same value -- to the last bit -- on its own, in a batch of
+A sequence gets the same value - to the last bit - on its own, in a batch of
 ten, or in a batch of a million. That is what lets ``Protein`` call these
 functions with one sequence and still agree exactly with NARDINI, which calls
 them with thousands. Three things make it so:
@@ -198,32 +198,6 @@ Modules
        :doc:`patterning`)
    * - :mod:`~sparrow.properties.profiles`
      - linear profiles, their end modes and smoothing
-
-Where things used to live
--------------------------
-
-These modules were removed when their calculations moved here, and their import
-paths were not kept:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Removed
-     - Now
-   * - ``sparrow.calculate_parameters``, ``sparrow.sequence_analysis.physical_properties``
-     - :mod:`~sparrow.properties.composition`, :mod:`~sparrow.properties.charge`;
-       ``calculate_linear_hydrophobicity`` is
-       :func:`~sparrow.properties.encoding.scale_values`
-   * - ``sparrow.sequence_analysis.patching``
-     - :mod:`~sparrow.properties.patches`
-   * - ``sparrow.patterning`` (``kappa``, ``iwd``, ``scd``, ``patterning``,
-       ``vectorized``)
-     - :mod:`~sparrow.properties.patterning` (see :doc:`patterning` for the
-       renamed functions)
-   * - ``sparrow.tools.track_tools``
-     - :mod:`~sparrow.properties.profiles`
-   * - the validators in ``sparrow.tools.general_tools``
-     - :mod:`~sparrow.properties.encoding`
 
 Reference
 ---------

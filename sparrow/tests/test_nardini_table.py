@@ -367,6 +367,16 @@ def test_protein_gin_report_requires_a_background():
         Protein(HUMAN_IDR).nardini.gin_report(background=None)
 
 
+def test_gin_report_lists_as_many_alternatives_as_asked_for():
+    p = Protein(HUMAN_IDR)
+    assert p.nardini.gin_report(n_alternatives=2).count(" d=") == 2
+    assert "alternatives" not in p.nardini.gin_report(n_alternatives=0)
+
+    # -3 used to list 27
+    with pytest.raises(SparrowException, match="n_alternatives must be a whole number of clusters"):
+        p.nardini.gin_report(n_alternatives=-3)
+
+
 # =====================================================================
 # the Protein.nardini memoization key
 # =====================================================================

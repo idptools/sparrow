@@ -1,6 +1,6 @@
 """Regenerate the published NARDINI/GIN reference data.
 
-The reference data are published alongside the GIN resource (Ruff et al. 2025)
+The reference data are published alongside the GIN resource (Ruff et al. 2026)
 and are distributed under the MIT licence from
 https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-
 
@@ -60,7 +60,7 @@ CITATION = (
     "Ruff, K. M., King, M. R., Ying, A. W., Liu, V., Pant, A., Lieberman, W. E., "
     "Shinn, M. K., Su, X., Kadoch, C. & Pappu, R. V. Molecular grammars of "
     "predicted intrinsically disordered regions that span the human proteome. "
-    "Cell (2025)."
+    "Cell 189, 323-342.e17 (2026)."
 )
 
 SOURCE_REPO = "https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-"

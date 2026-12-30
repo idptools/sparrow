@@ -20,8 +20,8 @@ Every null model is used the same way, since every one derives from
    nulls = chain.generate("MEEEKKKKSSSTTTDDDQQQQ", count=100, seed=1)
 
 A model is made once and used for as many sequences as you like. Making nulls
-changes nothing about it, so the same call gives the same nulls however many
-other calls come between.
+changes nothing about it, so the same call with the same seed gives the same nulls,
+however many other calls come between.
 
 Making nulls
 ------------
@@ -81,9 +81,9 @@ The shuffles need no background, and refuse one rather than ignore it:
 Seeds and reproducible nulls
 ----------------------------
 
-With a seed, the nulls of a sequence depend on the seed and the sequence alone:
-the random number generator is seeded with both, the sequence by a hash of its
-residues. That has some useful consequences.
+With a seed, the nulls a model makes of a sequence depend only on the seed and the
+sequence, not on what else it has made: the random number generator is seeded with both,
+the sequence by a hash of its residues. That has some useful consequences.
 
 * **One seed for many sequences.** A loop over many sequences with one seed
   gives each its own nulls, not the same arrangement of each:
@@ -123,7 +123,7 @@ summaries are common:
 * the **z-score**, how many standard deviations the sequence's value is from
   the nulls' mean;
 * an **empirical p-value**, the fraction of nulls at least as extreme as the
-  sequence. Counting the sequence itself among them - ``(1 + extreme) / (1 +
+  sequence (at least as high, in the one-sided one below). Counting the sequence itself among them - ``(1 + extreme) / (1 +
   count)`` - keeps it from being 0, which no finite number of nulls can show.
 
 .. code-block:: python

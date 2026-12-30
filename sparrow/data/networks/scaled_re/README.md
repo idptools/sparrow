@@ -1,6 +1,6 @@
 # Scaled end-to-end distance (`networks/scaled_re`)
 
-The network that predicts a sequence's end-to-end distance divided by the square root of its length, Re/sqrt(N). Its predictor multiplies the prediction by sqrt(N), so sparrow returns the end-to-end distance itself, in Angstroms. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 is kept so older results can be reproduced.
+The network that predicts a sequence's end-to-end distance divided by the square root of its length, Re/sqrt(N). Its predictor multiplies the prediction by sqrt(N), so sparrow returns the end-to-end distance itself, in Angstroms. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 can be asked for by number.
 
 ## Files and how sparrow uses them
 

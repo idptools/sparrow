@@ -51,7 +51,7 @@ construction, and a test asserts that for every feature with a counterpart.
 
 .. note::
    These values feed the bundled per-species backgrounds and the GIN centroids.
-   The current arithmetic reproduces the values those were built from to within a
+   The arithmetic here reproduces the values those were built from to within a
    few units in the last place - the exact last bit of a floating-point sum
    depends on the order it is added up in, and even Python's own ``sum`` changed
    that in 3.12 - and leaves every GIN cluster call over the 24,508 human IDRs

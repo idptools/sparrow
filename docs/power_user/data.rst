@@ -17,7 +17,7 @@ one-letter code - the definitions behind the properties on a ``Protein``:
    from sparrow.data.amino_acids import AA_PKA, AA_hydro_KD, ARO, DISORDER_PROMOTING, POLAR
 
    ARO                    # the aromatic residues, as fraction_aromatic counts them
-   AA_hydro_KD["W"]       # Trp on the Kyte-Doolittle scale
+   AA_hydro_KD["W"]       # 3.6: Trp on the Kyte-Doolittle scale, shifted by 4.5 to run from 0 to 9
    AA_PKA                 # the side-chain pKa values charge_at_pH uses
 
 It also holds the residue masses, the three- and one-letter codes, and the
@@ -26,10 +26,10 @@ colors ``show_sequence`` uses. :doc:`../api/data` lists every constant.
 AAindex
 -------
 
-The AAindex release sparrow ships has three databases: AAindex1, 569 scales
-with one value per amino acid, and AAindex2 and AAindex3, 105 substitution
-matrices and 50 contact potentials with one value per *pair*. There are two
-ways in:
+sparrow ships the three AAindex databases, with a few newer scales and matrices added
+(``sparrow/data/properties/README.md`` lists them): AAindex1, 569 scales with one value
+per amino acid, and AAindex2 and AAindex3, 105 substitution matrices and 50 contact
+potentials with one value per *pair*. There are two ways in:
 
 * :mod:`sparrow.data.aaindex` names each AAindex1 scale with a readable
   identifier, such as ``"hydropathy-kyte-1982"``, for
@@ -57,7 +57,7 @@ Networks
 
 The trained networks are in ``sparrow/data/networks``, one directory per
 predictor, with every version that ships; :doc:`networks` covers choosing one.
-Disorder and pLDDT come from metapredict, which ships its own networks.
+Disorder and ``pLDDT()`` come from metapredict, which ships its own networks.
 
 Reference data
 --------------

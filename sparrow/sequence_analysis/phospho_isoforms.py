@@ -32,6 +32,7 @@ Examples
 
 import itertools
 import math
+import numbers
 from decimal import Decimal
 from typing import Any
 
@@ -50,6 +51,9 @@ _SITE_COUNT_TOLERANCE = 1e-9
 #: The most memory the phosphoisoforms may need, in GB (1e9 bytes), unless the caller
 #: says otherwise. This is about 5.7 million isoforms of 100 residues: 22 sites
 DEFAULT_MAX_MEMORY_GB = 2
+
+# How the candidate sites can be chosen
+_MODES = ("all", "predict", "custom")
 
 _BYTES_PER_GB = 1e9
 
@@ -123,6 +127,39 @@ def _all_phosphosites(sequence):
 
 ## ----------------------------------------
 ##
+def check_isoform_options(mode="all", phospho_rate=1, phosphosites=None, max_memory_GB=DEFAULT_MAX_MEMORY_GB):
+    """Check every option that can be judged without looking at a sequence.
+
+    With ``mode='predict'`` finding the sites means running three networks, so a
+    mistaken option is refused before that rather than after.
+
+    Parameters
+    ----------
+    mode, phospho_rate, phosphosites, max_memory_GB
+        As for :func:`phosphoisoforms`.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``mode`` is not valid, or is ``'custom'`` with no ``phosphosites``; if
+        ``phospho_rate`` is not a number between 0 and 1; or if ``max_memory_GB``
+        is not a number above 0.
+    """
+    if mode not in _MODES:
+        raise SparrowException(f"Invalid mode passed [{mode}]. Must be one of: 'all', 'predict', 'custom'")
+    if mode == "custom" and phosphosites is None:
+        raise SparrowException("To use mode='custom' the phosphosites keyword must be defined")
+
+    # NaN is refused by both of these, since any comparison with it is False. As a
+    # limit it would otherwise let any number of isoforms through
+    if not isinstance(phospho_rate, numbers.Real) or not 0 <= phospho_rate <= 1:
+        raise SparrowException(f"phospho_rate must be between 0 and 1 (got {phospho_rate!r})")
+    if not isinstance(max_memory_GB, numbers.Real) or not max_memory_GB > 0:
+        raise SparrowException(f"max_memory_GB must be a number above 0 (got {max_memory_GB!r})")
+
+
+## ----------------------------------------
+##
 def _candidate_sites(protein, mode, phosphosites):
     """The positions that may be phosphorylated, for each way of choosing them.
 
@@ -131,27 +168,18 @@ def _candidate_sites(protein, mode, phosphosites):
     protein : sparrow.protein.Protein
         The protein.
     mode, phosphosites
-        As for :func:`phosphoisoforms`.
+        As for :func:`phosphoisoforms`, already checked.
 
     Returns
     -------
     list of int
         0-indexed positions.
-
-    Raises
-    ------
-    sparrow.sparrow_exceptions.SparrowException
-        If ``mode`` is not valid, or is ``'custom'`` with no ``phosphosites``.
     """
     if mode == "all":
         return _all_phosphosites(protein.sequence)
     if mode == "predict":
         return _predict_all_phosphosites(protein)
-    if mode == "custom":
-        if phosphosites is None:
-            raise SparrowException("To use mode='custom' the phosphosites keyword must be defined")
-        return phosphosites
-    raise SparrowException(f"Invalid mode passed [{mode}]. Must be one of: 'all', 'predict', 'custom'")
+    return phosphosites
 
 
 ## ----------------------------------------
@@ -164,21 +192,12 @@ def _most_sites_on(n_sites, phospho_rate):
     n_sites : int
         The number of candidate sites.
     phospho_rate : float
-        As for :func:`phosphoisoforms`.
+        As for :func:`phosphoisoforms`, already checked.
 
     Returns
     -------
     int
-
-    Raises
-    ------
-    sparrow.sparrow_exceptions.SparrowException
-        If ``phospho_rate`` is not between 0 and 1.
     """
-    # without this check an out-of-range rate silently yields an empty list (for a
-    # negative rate) or the full 2^n set (for a rate above 1)
-    if phospho_rate < 0 or phospho_rate > 1:
-        raise SparrowException(f"phospho_rate must be between 0 and 1 (got {phospho_rate})")
     return int(n_sites * phospho_rate + _SITE_COUNT_TOLERANCE)
 
 
@@ -207,6 +226,8 @@ def check_isoforms_fit_in_memory(
         If the isoforms would need more than ``max_memory_GB``, or the other
         arguments are not valid.
     """
+    check_isoform_options(mode, phospho_rate, phosphosites, max_memory_GB)
+
     n_isoforms = 0
     n_bytes = 0
     most_sites = 0
@@ -260,8 +281,7 @@ def _build_phosphoSeqome(sequence, phosphosites, phospho_rate=1):
     Raises
     ----------
     sparrow.sparrow_exceptions.SparrowException
-        If phospho_rate is not between 0 and 1, or if a phosphosite index falls
-        outside the sequence.
+        If a phosphosite index falls outside the sequence.
     """
 
     for site in phosphosites:
@@ -343,8 +363,9 @@ def phosphoisoforms(protein, mode="all", phospho_rate=1, phosphosites=None, max_
     sparrow.sparrow_exceptions.SparrowException
         If ``mode`` is not one of 'all', 'predict' or 'custom'; if
         ``mode='custom'`` but no ``phosphosites`` were given; if ``phospho_rate``
-        is outside 0-1; if a phosphosite index falls outside the sequence; or if
-        the isoforms would need more than ``max_memory_GB``.
+        is outside 0-1; if ``max_memory_GB`` is not above 0; if a phosphosite index
+        falls outside the sequence; or if the isoforms would need more than
+        ``max_memory_GB``.
 
     Examples
     --------

@@ -1,16 +1,14 @@
 Installation
 ============
 
-sparrow runs on **Python 3.10+** and is **pure Python** - there is nothing to
-compile, so no C compiler is required. The sections below cover setting up an
-isolated environment and installing sparrow directly from GitHub with either
-``pip`` or ``uv``.
+sparrow runs on **Python 3.10+** and is **pure Python**, so there is nothing in it to
+compile. The sections below cover setting up an isolated environment and installing
+sparrow directly from GitHub with either ``pip`` or ``uv``.
 
 .. note::
-   Releases before this one shipped Cython extensions for the patterning
-   metrics and needed a working compiler to install. Those were replaced by
-   vectorized NumPy implementations - see :mod:`sparrow.properties.patterning`
-   - so installation is now a plain pure-Python wheel.
+   One of sparrow's dependencies, metapredict, has a small C extension. If there is no
+   ready-made version of it for your computer and version of Python, ``pip`` builds one,
+   which needs a C compiler.
 
 .. contents:: On this page
    :local:
@@ -67,8 +65,8 @@ sparrow is currently installed directly from the repository:
    # with uv
    uv pip install git+https://github.com/idptools/sparrow.git
 
-To install a specific release instead, append its tag, as listed on the
-`tags page <https://github.com/idptools/sparrow/tags>`_:
+To install a specific version instead, append its tag, as listed on the
+`tags page <https://github.com/idptools/sparrow/tags>`_.
 
 .. code-block:: bash
 
@@ -76,22 +74,22 @@ To install a specific release instead, append its tag, as listed on the
 
 sparrow takes its version from these tags when it is built, so
 ``sparrow.__version__`` tells you which one you have; between releases it also
-names the commit, for example ``0.2.2+97.gc0df3a3``. This documentation was built
-from sparrow |release|.
+names the commit. This documentation was built from sparrow |release|.
 
 .. warning::
-   sparrow is installed as ``idptools-sparrow`` and imported as ``sparrow``. It
-   used to be installed as ``sparrow`` too, and the ``sparrow`` on PyPI is an
-   unrelated package. If you have either of those, remove it first::
+   sparrow is installed as ``idptools-sparrow`` and imported as ``sparrow``. The
+   ``sparrow`` on PyPI is an unrelated package. If you have any package that is
+   installed under the name ``sparrow``, remove it first, along with
+   ``idptools-sparrow`` if you have that too::
 
        pip uninstall sparrow idptools-sparrow        # or: uv pip uninstall ...
 
-   They all use the same folder, so with two installed Python may run the wrong
-   one. ``pip`` stops with a message if it finds one of them. ``uv`` cannot check
+   Both use the same folder, so with the two installed Python may run the wrong
+   one. ``pip`` stops with a message if it finds the other. ``uv`` cannot check
    before it installs, so there sparrow warns you when you import it instead. The
-   exception is an editable install (``-e``) with ``uv`` over an old sparrow: the
-   old one is still what gets imported, and it knows nothing of this check, so
-   remove it first or look at ``sparrow.__file__`` afterwards.
+   exception is an editable install (``-e``) with ``uv``: the other package is
+   still what gets imported, so remove it first, or look at ``sparrow.__file__``
+   afterwards.
 
 Install for development
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -104,20 +102,8 @@ If you want to work on sparrow itself, clone it and install in editable mode:
    cd sparrow
    pip install -e ".[test]"       # or ".[dev]" to add pre-commit as well
 
-   # run the test suite (works from the repository root)
+   # run the test suite, from the top of the repository
    pytest sparrow/tests
-
-There is no build step - sparrow is pure Python.
-
-.. warning::
-   If you are upgrading a checkout that predates the removal of
-   ``sparrow.patterning``, delete that directory first::
-
-       rm -r sparrow/patterning
-
-   A compiled ``kappa.cpython-*.so`` left in it would still be importable, so
-   code that imports ``sparrow.patterning.kappa`` would silently keep running
-   the old compiled version rather than failing.
 
 3. Verify the installation
 --------------------------
@@ -138,10 +124,20 @@ If those run without error, sparrow is installed correctly.
 Dependencies
 ------------
 
-Core sequence analysis works out of the box. The deep-learning predictors
-(reached via ``Protein.predictor``) rely on PyTorch through the ``parrot``
-dependency, which is installed automatically; the first call to a given
-predictor loads its network lazily.
+Everything sparrow needs is installed with it, including PyTorch, which runs the
+deep-learning predictors. The two exceptions are below.
+
+pLDDT2
+^^^^^^
+
+``predictor.pLDDT2()`` is a network trained with PARROT 2, which has not been released
+yet. To use it, install PARROT 2 from its branch, which needs Python 3.11 or newer:
+
+.. code-block:: bash
+
+   pip install "git+https://github.com/idptools/parrot.git@parrot2"
+
+Every other predictor, including ``pLDDT()``, works without it.
 
 Multiple sequence alignment
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^

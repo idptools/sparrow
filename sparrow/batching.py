@@ -12,12 +12,12 @@ Where sparrow has a function that computes a value for a whole batch at once,
 * the 20 scalar properties, with :func:`sparrow.properties.compute`;
 * every deep-learning prediction - the ALBATROSS polymer dimensions, DSSP,
   transmembrane regions, mitochondrial targeting, nuclear export and import
-  signals, transactivation domains, PScore and phosphorylation - with the
-  batch harness, :func:`~sparrow.predictors.batch_predictor.run_network`, and the
-  ``polymeric.predicted_*`` values that read the ALBATROSS predictions;
+  signals, transactivation domains, PScore, phosphorylation and pLDDT2 - with
+  each network's ``predict_many``, and the ``polymeric.predicted_*`` values that
+  read the ALBATROSS predictions;
 * metapredict's disorder, disorder domains and pLDDT, with metapredict's own
   batch functions;
-* the scrambles behind ``nardini.vector``, ``patterning``, ``gin_cluster`` and
+* the z-scores behind ``nardini.vector``, ``patterning``, ``gin_cluster`` and
   ``gin_report``, with :func:`sparrow.nardini.batch.nardini_proteins`, in
   several processes.
 
@@ -38,7 +38,7 @@ from sparrow.predictors import BATCH_METHODS
 from sparrow.properties import PROPERTY_NAMES
 from sparrow.properties.encoding import residue_codes
 from sparrow.protein import Protein
-from sparrow.sequence_analysis.phospho_isoforms import check_isoforms_fit_in_memory
+from sparrow.sequence_analysis.phospho_isoforms import check_isoform_options, check_isoforms_fit_in_memory
 from sparrow.sequence_analysis.plaac.plaac import score_sequence
 from sparrow.sequence_analysis.sequence_complexity import low_complexity_domains_holt
 from sparrow.sparrow_exceptions import SparrowException
@@ -146,7 +146,7 @@ def batch(
 
     Values that sparrow can compute for a whole batch at once are computed that
     way: the 20 scalar properties, every network's and metapredict's
-    predictions, and the NARDINI scrambles. The rest are computed one protein at
+    predictions, and the NARDINI z-scores. The rest are computed one protein at
     a time, by the method itself.
 
     Parameters
@@ -167,12 +167,12 @@ def batch(
         and ``{"FCR": None, "charge_at_pH": {"pH": 6.0}}`` ask for the same
         values. A value is then free to read with those same arguments.
     n_processes : int or None, optional
-        Worker processes for the NARDINI scrambles. Default None, which uses
-        every core. Nothing else runs in parallel.
+        Worker processes for the NARDINI z-scores. Default None, which uses
+        every core. Nothing else runs in several processes, and fewer than 16
+        sequences are always scored in one.
     show_progress : bool, optional
-        Show progress bars: for each ALBATROSS network, for the NARDINI
-        scrambles, and for each value computed one protein at a time. Default
-        False.
+        Show progress bars: for each network, for the NARDINI z-scores, and for
+        each value computed one protein at a time. Default False.
     batch_size : int or None, optional
         Sequences per forward pass of a network. Default None, which uses the
         default of :func:`~sparrow.predictors.batch_predictor.batch_predict`
@@ -205,19 +205,18 @@ def batch(
         name is not something a ``Protein`` computes or its arguments do not
         fit, if ``batch_size`` is below 1, or if the device is not valid or not
         on this machine. These are checked before anything is computed, as are
-        the values of the arguments of the predictions and the NARDINI
-        methods. A value that fails to compute raises as its method does, with
-        a message that names the sequence. The networks and the scrambles run
-        last, so that a mistake found by computing any other value does not
-        cost the time they take.
+        the values of the DSSP, phosphorylation, phosphoisoform and NARDINI
+        options. A value that fails to compute raises as its method does, with
+        a message that names the sequence. The networks and the NARDINI
+        z-scores are computed last, so that a mistake found by computing most
+        other values does not cost the time they take.
 
     Notes
     -----
     The scalar properties and NARDINI values are the ones each ``Protein``
-    computes alone, to the last bit. An ALBATROSS prediction made in a batch
-    can differ from one made for the sequence alone by about 1e-7 relative,
-    the precision of the networks' 32-bit arithmetic, because a batch is summed
-    in a different order. A prediction or a NARDINI result that a ``Protein``
+    computes alone, to the last bit. A deep-learning prediction made in a batch
+    can differ from one made for the sequence alone in its last digits, because
+    the networks' 32-bit arithmetic is done in a different order. A prediction or a NARDINI result that a ``Protein``
     you pass in already has is kept, not computed again.
 
     Examples
@@ -229,10 +228,10 @@ def batch(
 
     >>> proteins = sparrow.batch(                                  # doctest: +SKIP
     ...     "idrs.fasta",
-    ...     ["FCR", {"charge_at_pH": {"pH": 6.0}}, {"nardini.vector": {"seed": 42}}],
+    ...     ["FCR", {"charge_at_pH": {"pH": 6.0}}, "nardini.vector"],
     ...     n_processes=8,
     ... )
-    >>> proteins["IDR1"].nardini.vector(seed=42)                   # doctest: +SKIP
+    >>> proteins["IDR1"].nardini.vector()                          # doctest: +SKIP
     """
     keys, proteins = _as_proteins(sequences)
     # what to call each sequence in an error
@@ -253,6 +252,10 @@ def batch(
             by_itself.append(request)
         for need in needs:
             batched.setdefault(cache_key(need.name, need.every_argument), need)
+
+    for request in requests:
+        if request.name == "generate_phosphoisoforms":
+            check_isoform_options(**request.every_argument)
 
     # working out what to run also checks the arguments, so it comes before anything is computed
     pending = _pending_predictions(labels, proteins, [need for need in batched.values() if _is_predicted(need)])
@@ -631,13 +634,14 @@ def _needs(request: _Request) -> list[_Request]:
 # .................................................................
 # computing it
 #
-def _naming_sequence(error: SparrowException, name: str, label: Hashable) -> SparrowException:
+def _naming_sequence(error: Exception, name: str, label: Hashable) -> Exception:
     """The same error, with a message that says which value and which sequence it is about.
 
     Parameters
     ----------
-    error : SparrowException
-        The error, as the method raised it.
+    error : Exception
+        The error, as the method raised it. Not always a ``SparrowException``:
+        PLAAC, for one, raises a ``ValueError``.
     name : str
         The value that was being computed.
     label : Hashable
@@ -645,10 +649,16 @@ def _naming_sequence(error: SparrowException, name: str, label: Hashable) -> Spa
 
     Returns
     -------
-    SparrowException
-        A new error of the same type, to raise from the first.
+    Exception
+        A new error, to raise from the first. It is of the same type, so that a
+        value fails in a batch as it does for one protein, or a
+        ``SparrowException`` if that type cannot be made from a message alone.
     """
-    return type(error)(f"Could not compute {name} for sequence {label!r}: {error}")
+    message = f"Could not compute {name} for sequence {label!r}: {error}"
+    try:
+        return type(error)(message)
+    except TypeError:
+        return SparrowException(message)
 
 
 def _compute_properties(labels: list[Hashable], proteins: list[Protein], requests: list[_Request]) -> None:
@@ -910,5 +920,5 @@ def _compute_one_at_a_time(
             value = getattr(owner, request.attribute)
             if not request.is_property:
                 value(**request.arguments)
-        except SparrowException as error:
+        except Exception as error:
             raise _naming_sequence(error, request.name, label) from error

@@ -68,4 +68,5 @@ and decompresses it again:
 Reference
 ---------
 
-These are documented in full in :doc:`../api/sparrow` and :doc:`../api/tools`.
+These are documented in full in :doc:`../api/sparrow`, :doc:`../api/tools` and, for
+``KMerCompressor``, :doc:`../api/sequence_analysis`.

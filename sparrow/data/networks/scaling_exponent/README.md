@@ -1,6 +1,6 @@
 # Scaling exponent (`networks/scaling_exponent`)
 
-The network that predicts a sequence's scaling exponent, nu, in the polymer scaling law R_ij = R0 |i - j|^nu: dimensionless, about 0.33 for a compact chain and 0.59 for a self-avoiding one. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 is kept so older results can be reproduced.
+The network that predicts a sequence's scaling exponent, nu, in the polymer scaling law R_ij = R0 |i - j|^nu: dimensionless, about 0.33 for a compact chain and 0.59 for a self-avoiding one. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 can be asked for by number.
 
 ## Files and how sparrow uses them
 

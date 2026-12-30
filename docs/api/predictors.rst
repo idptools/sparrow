@@ -77,10 +77,3 @@ The registries
 
 .. automodule:: sparrow.predictors.predictor_template
    :private-members: _from_raw
-
-``sparrow.predictors.batch_predict``
-------------------------------------
-
-.. automodule:: sparrow.predictors.batch_predict
-   :no-members:
-   :no-inherited-members:

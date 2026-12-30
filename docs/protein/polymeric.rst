@@ -3,9 +3,11 @@ Polymer Models (``protein.polymeric``)
 
 ``protein.polymeric`` describes the sequence as a polymer: the ALBATROSS
 predictions of its dimensions, and the dimensions and distance distributions of
-three polymer models and an empirical relationship. Each value is computed the
-first time you ask for it and cached. Most of them only mean something for a
-sequence that behaves as an intrinsically disordered or unfolded chain.
+three polymer models and an empirical relationship. Most of them only mean
+something for a sequence that behaves as an intrinsically disordered or unfolded
+chain. Each value is computed the first time you ask for it and cached, apart from
+``empirical_nu`` and ``empirical_radius_of_gyration``, which are quick enough to
+compute each time.
 
 .. code-block:: python
 
@@ -51,13 +53,6 @@ probability of each, which sum to 1. Every mean distance is in Angstroms.
 
 Each model is also a module of plain functions of a sequence, which
 ``protein.polymeric`` calls and caches; see :doc:`../power_user/polymer_models`.
-
-Old names
----------
-
-The ``Polymeric`` methods were called ``get_afrc_end_to_end_distribution`` and
-so on before they lost their ``get_`` prefix. The old names still work, with a
-``DeprecationWarning``, and will be removed in a future release.
 
 Reference
 ---------

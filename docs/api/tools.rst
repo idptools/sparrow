@@ -23,7 +23,8 @@ uses. :doc:`../power_user/utilities` shows the first in use.
 ---------------------------
 
 The helpers ``Protein`` and its accessors use to cache values, hand back
-copies, check options and warn about renamed functions.
+copies and check options.
 
 .. automodule:: sparrow.tools.utilities
-   :members: cache_key, copy_of, validate_keyword_option, warn_renamed
+   :members: cache_key, copy_of, validate_keyword_option
+   :exclude-members: warn_renamed

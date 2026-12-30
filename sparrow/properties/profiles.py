@@ -78,7 +78,7 @@ NO_ENDS = ""
 END_MODES = (EXTEND_ENDS, ZERO_ENDS, NO_ENDS)
 
 #: Order of the polynomial a Savitzky-Golay filter fits within each smoothing
-#: window. sparrow's profiles have always been smoothed with a cubic.
+#: window: a cubic.
 SAVGOL_POLYNOMIAL_ORDER = 3
 
 #: Most residues (windows times window size) :func:`window_profile` hands to the
@@ -335,8 +335,8 @@ def window_profile(
 
     Every window of every sequence is passed to ``property_function`` as one
     :class:`~sparrow.properties.encoding.EncodedBatch`, and its value for each
-    window becomes that window's point on the profile. Any batch function in
-    :mod:`sparrow.properties` that accepts an ``EncodedBatch`` will do - for
+    window becomes that window's point on the profile. Any function in
+    :mod:`sparrow.properties` that gives one value per sequence will do - for
     example :func:`~sparrow.properties.composition.fraction_charged`,
     :func:`~sparrow.properties.composition.seg_complexity` or
     :func:`~sparrow.properties.patterning.kappa` - and one that needs more

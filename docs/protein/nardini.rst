@@ -6,8 +6,8 @@ Molecular Grammar (``protein.nardini``)
 `NARDINI <https://www.sciencedirect.com/science/article/pii/S0022283621006100>`_
 asks whether the residues of an intrinsically disordered region are arranged
 non-randomly. It coarse-grains the amino acids into a handful of biophysical
-types and, for each type and each pair of types, compares the sequence against
-scrambles of itself; since a scramble keeps the composition, the result
+types and, for each type and each pair of types, compares the sequence with
+shuffles of itself; since a shuffle keeps the composition, the result
 isolates *patterning* from *composition*. NARDINI+ adds a block of
 compositional features, scored against a reference set of IDRs, and the GIN
 resource groups the human IDRome into 30 clusters of shared molecular grammar.
@@ -94,16 +94,19 @@ patterning half never uses it, so it is meaningful for any sequence.
 Trusting a GIN label
 --------------------
 
-GIN labels only mean something for sequences that resemble human IDRs, and
-nearest-centroid assignment never abstains. Check ``is_typical`` in the record
-``gin_cluster`` returns, or read ``gin_report()``, before trusting one.
+Every sequence gets a label, however little it resembles a human IDR. Before trusting
+one, check ``is_typical`` (does the sequence look like a human IDR at all?) and
+``separation`` (is one cluster clearly nearest?) in the record ``gin_cluster`` returns, or
+read ``gin_report()``. :ref:`nardini-gin-trust` explains both.
 
 For many proteins at once, :func:`sparrow.batch` and
 :func:`~sparrow.nardini.batch.nardini_proteins` compute the vectors in parallel
 and attach them to the ``Protein`` objects, after which the calls above cost
 nothing. :doc:`../power_user/nardini` covers NARDINI+ in full: building
-backgrounds, how patterning is scored, GIN assignment and its diagnostics,
-clustering your own grammars, and running over a proteome.
+backgrounds, reading the numbers and running over a proteome. It leads on to
+:doc:`how patterning is scored <../power_user/nardini_patterning>`, :doc:`GIN clusters
+<../power_user/nardini_gin>` and :doc:`what each feature is
+<../power_user/nardini_features>`.
 
 Reference
 ---------

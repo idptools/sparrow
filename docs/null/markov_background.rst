@@ -93,8 +93,8 @@ towards the sequence's composition. So the null has the background's
 (order+1)-mers throughout, with no joins. That includes the background's runs:
 from the yeast proteome at order 3, the longest run of Q and N in nulls of the
 first 254 residues of Sup35 is 16 long on average, and in nulls of Med15 30 -
-longer than Med15's own, 23. ``KmerBackground(k=4)`` gives runs of 5 to 7, since
-a run can only be as long as its block, or two blocks that happen to meet.
+longer than Med15's own, 23. ``KmerBackground(k=4)`` gives runs of 5 to 7 on average,
+since a run longer than a block needs blocks that happen to meet.
 
 With no grammar in the background - every residue as likely after any run as
 overall - the nulls are plain shuffles, which a test checks.
@@ -102,41 +102,15 @@ overall - the nulls are plain shuffles, which a test checks.
 Where it is not quite uniform
 -----------------------------
 
-The correction that makes each null's composition exact assumes that the
-residues still to place vary about as much as a random sample of the
-sequence's would. A residue the chain puts in long runs varies more, and
-inside a run the correction pulls against carrying it on, so a little of that
-residue moves towards the end of each null. It only shows when the runs are a
-good part of the sequence. With the yeast proteome as the background, over
-10,000 nulls, the first quarter of each null holds this much of the sequence's
-Q and N, relative to the rest:
+The nulls of a short sequence rich in a residue the background runs together have
+slightly less of that residue near their start than near their end. At order 3, the first
+quarter of a null of Sup35's N-terminal region, which is rich in Q and N, has about 6%
+fewer of them than the rest; at order 2, about 1%. For Med15, which is four times longer,
+it is under 0.5% at either order. :doc:`composition` explains why, and has the figures.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 40 30 30
-
-   * - Null model
-     - Sup35, 1-254
-     - Med15, all 1,081
-   * - ``MarkovBackground(order=1)``
-     - 1.001
-     -
-   * - ``MarkovBackground(order=2)``
-     - 0.989
-     - 1.000
-   * - ``MarkovBackground(order=3)``
-     - 0.939
-     - 0.996
-   * - ``KmerBackground(k=4)``
-     - 1.005
-     - 1.001
-
-So at order 3, the first quarter of a null of Sup35's N-terminal region has
-about 6% fewer Qs and Ns than the rest; at order 2, about 1%. For a feature
-that depends on where along a sequence its residues are, order 2 - or
-``KmerBackground``, which draws its blocks in a random order and has no such
-effect - is the safer choice for short sequences rich in a residue the
-background runs together.
+If you are interested in a feature that depends on where along a sequence its residues
+are, and your sequences are like that, use order 2, or ``KmerBackground``, which draws its
+blocks in a random order and has no such effect.
 
 When the background falls short
 -------------------------------
@@ -159,7 +133,8 @@ with the 100 IDRs in sparrow's tests as the background:
 
 With the yeast proteome as the background it is rare: in 200 nulls each of
 Gal4, Med15 and Pub1 at order 3, one to four residues in all, and none at order
-2. The model refuses, with
+2. So you will often see this warning at order 3, but for only a residue or two. The
+model refuses, with
 :class:`~sparrow.sparrow_exceptions.SparrowException`:
 
 * a sequence with a residue the background never has (see :doc:`backgrounds`);
@@ -185,8 +160,7 @@ Speed
 Finding the conditioned chain for a sequence takes most of the time: with the
 yeast proteome as the background, about 0.05 s at order 2 and 0.2 to 1 s at
 order 3, once for all the sequence's nulls. Each null then takes well under a
-millisecond, so 100 nulls of Sup35's N-terminal region take about 0.05 s at
-order 2. For a few nulls of each of many sequences, ``KmerBackground`` is
+millisecond. For a few nulls of each of many sequences, ``KmerBackground`` is
 quicker; for many nulls of each, ``MarkovBackground`` is.
 
 ``MarkovBackground`` or ``KmerBackground``?
@@ -204,18 +178,18 @@ quicker; for many nulls of each, ``MarkovBackground`` is.
        random.
      - Throughout, each residue given the ``order`` before it.
    * - Runs and long motifs
-     - No longer than a block, or two that happen to meet.
+     - Longer than a block only where blocks happen to meet.
      - As long as the background makes them.
    * - Along the null
      - The same everywhere, since the blocks are put in a random order.
      - The same everywhere but for a little drift at order 3, for short
        sequences rich in a residue the background runs together.
    * - Runs in short sequences
-     - Runs of one residue inside a block are too rare: by 11-19% in 20
-       residues, and 3-4% in 100 (see :doc:`composition`).
-     - Within about 3% of what they should be, even in 20 residues.
+     - Runs of one residue inside a block are too rare: by 7-20% in 20
+       residues, and 2-4% in 100 (see :doc:`composition`).
+     - Within about 4% of what they should be, even in 20 residues.
    * - Speed
-     - A few milliseconds a null.
+     - Milliseconds a null, and more for a long sequence.
      - A fraction of a second a sequence, then well under a millisecond a
        null.
 

@@ -32,8 +32,8 @@ References
 
 Usage
 -----
-    python plaac.py -i input.fa > output.txt
-    python plaac.py --help
+    python -m sparrow.sequence_analysis.plaac.plaac -i input.fa > output.txt
+    python -m sparrow.sequence_analysis.plaac.plaac --help
 
 See LICENSE.TXT for license information.
 """
@@ -2508,9 +2508,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="plaac",
         description=("PLAAC: Prion-Like Amino Acid Composition - identify prion-like domains in protein sequences."),
         epilog=(
-            "Example: python plaac.py -i input.fa > output.txt\n\n"
-            "To make plots, use -p to specify a gene list:\n"
-            "  python plaac.py -i input.fa -p genelist.txt > plot_data.txt\n"
+            "Example: python -m sparrow.sequence_analysis.plaac.plaac -i input.fa > output.txt\n\n"
+            "To make plots, use -p to specify a gene list, and plaac_plot.r from the original PLAAC\n"
+            "(https://github.com/whitehead/plaac):\n"
+            "  python -m sparrow.sequence_analysis.plaac.plaac -i input.fa -p genelist.txt > plot_data.txt\n"
             "  Rscript plaac_plot.r plot_data.txt plotname.pdf"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,

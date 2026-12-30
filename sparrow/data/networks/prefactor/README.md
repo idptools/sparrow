@@ -1,6 +1,6 @@
 # Prefactor (`networks/prefactor`)
 
-The network that predicts a sequence's prefactor, R0, in the polymer scaling law R_ij = R0 |i - j|^nu, which describes how the distance between residues i and j grows with their separation; with distances in Angstroms, R0 is in Angstroms too. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 is kept so older results can be reproduced.
+The network that predicts a sequence's prefactor, A0, in the polymer scaling law R_ij = A0 |i - j|^nu, which describes how the distance between residues i and j grows with their separation; with distances in Angstroms, A0 is in Angstroms too. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 can be asked for by number.
 
 ## Files and how sparrow uses them
 

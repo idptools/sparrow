@@ -68,9 +68,6 @@ How these docs are organized
 :doc:`citing`
    How to cite sparrow, and the original work behind each tool.
 
-:doc:`changelog`
-   Every change to sparrow.
-
 .. toctree::
    :maxdepth: 2
    :hidden:
@@ -85,7 +82,6 @@ How these docs are organized
    adding_a_predictor
    writing_a_plugin
    citing
-   changelog
 
 License
 -------

@@ -1,8 +1,8 @@
 Domains, Motifs and Isoforms
 ============================
 
-Beyond whole-sequence parameters, a ``Protein`` finds four kinds of local
-feature:
+A ``Protein`` can find three kinds of region in its sequence, and list its
+phosphoisoforms:
 
 .. list-table::
    :header-rows: 1
@@ -10,7 +10,8 @@ feature:
    * - What
      - From a ``Protein``
    * - Low-complexity domains
-     - ``p.low_complexity_domains()``, ``p.low_complexity_mask()``
+     - ``p.low_complexity_domains(residue_selector="Q")``, and
+       ``p.low_complexity_mask(residue_selector="Q")``
    * - Prion-like domains (PLAAC)
      - ``p.plaac_prion_like_domains()``
    * - Eukaryotic linear motifs (ELMs)
@@ -19,10 +20,10 @@ feature:
      - ``p.generate_phosphoisoforms()``
 
 Positions are 0-indexed with an exclusive end, so ``sequence[start:end]`` is the
-feature. Each is also a plain function in :mod:`sparrow.sequence_analysis`,
-which :doc:`../power_user/annotations` covers - along with what the functions
-can do that the ``Protein`` methods do not, such as finding the motifs a
-substitution gains or loses.
+region. Each of these is also a plain function in :mod:`sparrow.sequence_analysis`.
+:doc:`../power_user/annotations` covers those functions, and what they can do that
+the ``Protein`` methods do not, such as finding the motifs a substitution gains or
+loses.
 
 Low-complexity domains
 ----------------------

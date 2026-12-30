@@ -37,7 +37,7 @@ The two underlying statistics, both evaluated over sliding windows ("blobs") of
 
 The windows are the ``n - b + 1`` complete windows of ``b`` consecutive residues
 in a sequence of length ``n``, as in Das & Pappu's kappa and in the NARDINI+
-notebooks (Ruff et al. 2025). The ``nardini`` package (v1.1.1, ``core.py``) loops
+notebooks (Ruff et al. 2026). The ``nardini`` package (v1.1.1, ``core.py``) loops
 one step further, to ``n - b + 2``, which adds a window holding only the last
 ``b - 1`` residues but still divides its counts by ``b``. That window is an
 off-by-one rather than a modelling choice - its fractions are understated by
@@ -77,10 +77,9 @@ Implementation note
 The residue groupings are exact partitions of the 20 amino acids, so a sequence
 reduces to an array of integer type labels. Scrambling is then a permutation of
 that label array, and all window counts for all types follow from one cumulative
-sum. This makes the calculation about 100 times faster than the loop-based
-reference implementation for a 1000-residue IDR, while agreeing with it to
-rounding error, which matters because the published protocol uses 100,000
-scrambles per sequence.
+sum. This makes the calculation tens of times faster than the loop-based
+reference implementation, while agreeing with it to rounding error, which matters
+because the published protocol uses 100,000 scrambles per sequence.
 
 Omega and the pair features are both Das & Pappu's delta, computed from the
 window counts by :func:`sparrow.properties.patterning.window_delta` - the same
@@ -870,8 +869,8 @@ def patterning_zscores(
         shuffles, as the original NARDINI does. See :ref:`nardini-null-methods`.
     num_scrambles : int, optional
         Number of scrambles for the ``'scramble'`` null. Only allowed with that null.
-        Default 10,000. The published protocol uses 100,000; 1,000 is usually
-        adequate for low-complexity sequences.
+        Default 10,000. The published protocol uses 100,000. More are slower and
+        give less noisy z-scores.
     typeset : {'8', '9'} or dict, optional
         Residue grouping, see :func:`sparrow.nardini.groups.resolve_typeset`.
     blob_size : int, optional
@@ -910,6 +909,8 @@ def patterning_zscores(
           ``min_fraction``
         * ``'type_fractions'`` : whole-sequence fraction of each residue type
         * ``'null_method'`` : the null method used
+        * ``'backend'`` : the backend used
+        * ``'feature_names'`` : the name of each feature, in order
 
     Raises
     ------

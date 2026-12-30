@@ -12,8 +12,8 @@ The obvious way, and where it goes wrong
 ----------------------------------------
 
 The obvious way to give a null the sequence's composition is to draw from the
-residues still to place: weight each residue's background chance by how many
-of it are left, as if drawing from an urn of the sequence's residues. The
+residues still to place, as if from an urn: weight each residue by how much more
+likely than usual the background makes it there, times how many of it are left. The
 composition is then exact, since the last residue is whatever is left.
 
 But the background still decides which residues are drawn early. A background
@@ -21,9 +21,8 @@ favours some residues - more than the sequence has of them, or in runs - and
 the urn only pushes back once they have been used up. So a null drawn this way
 uses the favoured residues up early, and leaves the rest to pile up at its
 end. With the yeast proteome as the background, which is fond of runs of Q and
-N, an order-3 chain weighted only by the residues left put Q and N in 33% of
-the first quarter of each of 200 nulls of Med15, and 20% of the last; the
-sequence has 27%. Any feature that depends on where along a sequence its
+N, an order-3 chain drawn this way put Q and N in 33% of the first quarter of
+nulls of Med15, and 21% of the last; the sequence has 27%. Any feature that depends on where along a sequence its
 residues are is then compared with nulls that are not made the same way along
 their length, and the comparison says more about the null than the sequence.
 
@@ -56,8 +55,10 @@ where :math:`q` is the sequence's composition and :math:`A(\theta)` is the log
 of the weighted background's normalizer, per residue. :math:`A` is convex, and
 its gradient is the weighted background's composition, so the minimum is
 exactly where the weighted background's composition is the sequence's, and
-there is only one. :func:`sparrow.null.tilt.fit_tilt` finds it with L-BFGS,
-which takes about 5 to 20 iterations with the yeast proteome as the background.
+there is only one such weighted background. (Multiplying every weight by the same
+number changes nothing.) :func:`sparrow.null.tilt.fit_tilt` finds it with L-BFGS,
+which usually takes about 5 to 35 iterations with the yeast proteome as the
+background.
 
 **For k-mers**, the weighted background gives the k-mer :math:`b`, with
 residues :math:`b_1 \ldots b_k`, a frequency proportional to
@@ -128,10 +129,9 @@ How well it works
 -----------------
 
 With the conditioning, an order-3 chain from the yeast proteome puts 26-27% Q
-and N in every quarter of 2,000 nulls of Med15, where the residues left alone
-gave 33% in the first quarter and 20% in the last. Over 10,000 nulls, the first
-quarter of each null holds this much of the sequence's Q and N, relative to the
-rest:
+and N in every quarter of 2,000 nulls of Med15, where the obvious way gave 33% in the
+first quarter and 21% in the last. Over many nulls, this is how much Q and N there is
+in the first quarter of each null relative to the rest, so 1 is perfectly even:
 
 .. list-table::
    :header-rows: 1
@@ -145,7 +145,7 @@ rest:
      -
    * - ``MarkovBackground(order=2)``
      - 0.989
-     - 1.000
+     - 0.998
    * - ``MarkovBackground(order=3)``
      - 0.939
      - 0.996
@@ -176,27 +176,27 @@ The same assumption leaves both models with slightly too few repeats of one
 residue in short sequences, because repeats are what the factor pulls against.
 With only two residues, Q and A, how many a null should have can be worked out
 exactly. For sequences that are half of each, and backgrounds in which a Q is
-followed by another 60% to 90% of the time, the nulls had this many fewer than
-they should:
+followed by another Q, and an A by another A, 60% to 90% of the time, the nulls had
+this many fewer than they should:
 
 .. list-table::
    :header-rows: 1
    :widths: 30 35 35
 
    * - Residues in the sequence
-     - QQ pairs, ``MarkovBackground`` of any order
+     - QQ pairs, ``MarkovBackground`` of order 1 to 3
      - QQQ blocks, ``KmerBackground(k=3)``
    * - about 20
-     - 1-3%
-     - 11-19%
+     - 1-4%
+     - 7-20%
    * - about 50
      - 1-2%
-     - 5-8%
+     - 4-7%
    * - about 100
-     - 0.4-1.2%
-     - 3-4%
+     - 0.6-1.2%
+     - 2-4%
    * - about 250
-     - 0.2-0.5%
+     - 0.2-0.6%
      - 1-2%
 
 So for a sequence much shorter than 100 residues, ``MarkovBackground`` is the
@@ -223,8 +223,7 @@ residue, the model warns, and makes its nulls anyway:
 
 The nulls still have exactly the sequence's composition - the factor from the
 residues left sees to that - but the residues placed early may not be in quite
-the same proportions as those placed late, as with the residues left alone.
-With a natural background, such as a proteome, the weights are found to
+the same proportions as those placed late. With a natural background, such as a proteome, the weights are found to
 within the tolerance.
 
 References

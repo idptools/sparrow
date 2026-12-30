@@ -1,6 +1,6 @@
 # End-to-end distance (`networks/re`)
 
-The network that predicts a sequence's end-to-end distance, in Angstroms, trained on the end-to-end distance itself. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 is kept so older results can be reproduced.
+The network that predicts a sequence's end-to-end distance, in Angstroms, trained on the end-to-end distance itself. It is one of the ALBATROSS networks (Lotthammer et al., *Nat. Methods* 2024), which predict the conformational properties of disordered regions from sequence. Version 2 is the ALBATROSS release of May 21st 2023 and is the default; version 1 can be asked for by number.
 
 ## Files and how sparrow uses them
 

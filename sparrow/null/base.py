@@ -23,8 +23,8 @@ Every null model is used the same way:
    model = KmerBackground(k=3).fit("human_idrs.fasta")
    nulls = model.generate(sequence, count=10, seed=1)
 
-Given a seed, the nulls of a sequence depend on the seed and the sequence
-alone. So a loop over many sequences with one seed gives each sequence nulls
+Given a seed, the nulls a model makes of a sequence depend only on the seed and
+the sequence, not on what else it has made. So a loop over many sequences with one seed gives each sequence nulls
 of its own, and gives a sequence the same nulls however many others it is
 generated alongside.
 
@@ -39,7 +39,7 @@ import hashlib
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Iterable, Mapping
-from typing import ClassVar, TypeVar
+from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 import protfasta
@@ -49,6 +49,9 @@ from sparrow.properties import encoding
 from sparrow.protein import Protein
 from sparrow.sparrow_exceptions import SparrowException
 
+if TYPE_CHECKING:
+    from typing_extensions import Self
+
 __all__ = ["NullModel", "BackgroundInput"]
 
 #: What :meth:`NullModel.fit` takes as a background: the path to a FASTA file,
@@ -57,9 +60,6 @@ BackgroundInput = str | os.PathLike[str] | Mapping[Hashable, str | Protein] | It
 
 # the residues as bytes, indexed by residue code, to turn codes back into a sequence
 _RESIDUE_BYTES = np.frombuffer("".join(encoding.RESIDUES).encode("ascii"), dtype=np.uint8)
-
-# the type of a null model, so fit() can return the model it was called on
-_Model = TypeVar("_Model", bound="NullModel")
 
 
 class NullModel(ABC):
@@ -90,7 +90,7 @@ class NullModel(ABC):
         """
         return self._fitted
 
-    def fit(self: _Model, background: BackgroundInput) -> _Model:
+    def fit(self, background: BackgroundInput) -> Self:
         """Learn from a background set of natural sequences.
 
         Fitting again replaces what the model learnt before.
@@ -113,7 +113,9 @@ class NullModel(ABC):
         ------
         sparrow.sparrow_exceptions.SparrowException
             If the model needs no background, the path is not a file, there are
-            no sequences, or an item is neither a string nor a ``Protein``.
+            no sequences, an item is neither a string nor a ``Protein``, or no
+            sequence has a run of standard residues as long as the k-mers the
+            model counts.
         """
         if not self.needs_background:
             raise SparrowException(

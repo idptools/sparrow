@@ -17,13 +17,13 @@ NVIDIA GPU, as PARROT's ``gpu_id`` does. The predictor classes
   30 to 600 residues, on an Apple-silicon Mac), as metapredict found for its
   small networks too. With ``'auto'``, ``gpuid`` chooses the NVIDIA GPU where
   there is one and is otherwise ignored, so code written for a GPU runs
-  unchanged on a laptop, as it always has.
+  unchanged on a laptop.
 * ``'cpu'``, ``'cuda'`` and ``'mps'`` run on that device, and asking for one
   this machine does not have is an error rather than a silent fall back to the
   CPU. ``'cuda'`` runs on the GPU ``gpuid`` names, or else the current one. A
   ``gpuid`` with ``'cpu'`` or ``'mps'`` is an error, as it is in PARROT.
-* A device as torch names it, such as ``'cuda:1'`` or a ``torch.device``, which
-  the predictor classes have always taken, is accepted too.
+* A device as torch names it, such as ``'cuda:1'`` or a ``torch.device``, is
+  accepted too.
 
 On an NVIDIA GPU, sparrow runs its networks in full float32 precision
 (:func:`full_float32_precision`), as PARROT 2 does, so a network gives the same

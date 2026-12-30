@@ -25,7 +25,7 @@ def uniprot_fetch(uniprot_accession):
 
     Raises
     ------
-    urllib3.exceptions.HTTPError
+    ``urllib3.exceptions.HTTPError``
         If UniProt cannot be reached, for example with no network connection.
 
     Notes

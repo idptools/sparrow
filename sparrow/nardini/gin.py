@@ -28,7 +28,7 @@ computing the patterning z-scores. They are listed in :data:`GIN_REFERENCES`:
     For vectors with the scramble null.
 
 Each is named after the ``null_method`` of the vectors it goes with. Both describe the
-clusters of Ruff et al. (2025), with the same numbers and descriptions, but neither
+clusters of Ruff et al. (2026), with the same numbers and descriptions, but neither
 holds the coordinates from the paper. Those were fit to vectors that include one
 incomplete patterning window per sequence, an error that sparrow does not reproduce
 (see :mod:`sparrow.nardini.patterning`), so sparrow refits the centroids to vectors
@@ -77,8 +77,8 @@ belonging to either.
    "this entry is the minimum", so a true gap larger than 100 would be reported as
    exactly 100. sparrow reports the true gap. The distinction is unlikely to arise in
    practice: a clipped z-vector can be constructed with a separation of up to 167, but
-   homopolymers and other extreme sequences stay below 60. Cluster assignments are
-   identical either way.
+   the largest among the 24,508 human IDRs is 86. Cluster assignments are identical
+   either way.
 
 .. important::
    The centroids are defined in **human** NARDINI+ z-score space. For the
@@ -97,30 +97,32 @@ including one that looks nothing like a human IDR. Three numbers on
 ``separation``
     Gap to the runner-up cluster. Small means the sequence sits *between* two
     grammars, so the single label is arbitrary even if the sequence is otherwise
-    perfectly typical. Check :meth:`~GINAssignment.ranked_clusters`.
+    perfectly typical. Half of the human IDRs are below 5.0 and a quarter below
+    2.2. Check :meth:`~GINAssignment.ranked_clusters`.
 
 ``n_saturated``
     How many of the 90 features were pinned at the +/-3 clip. A clipped feature
-    contributes a fixed amount to every centroid distance, so it carries no
-    information about *which* cluster is nearest - it has been flattened. Every
-    bundled centroid lies within about -2.3 to 3.0, so a sequence with many
-    saturated features is outside the range any centroid describes.
+    no longer says how extreme it is, only that it is beyond 3. Every bundled
+    centroid lies within about -2.3 to 3.0, so a sequence with many saturated
+    features is outside the range any centroid describes.
 
 ``composition_rms_z``
     The most direct answer to "is this sequence anything like a human IDR?". The
     54 compositional features are z-scored against the reference IDRome, so a
     sequence drawn from that population has z ~ N(0, 1) per feature and an RMS
-    near 1. Measured values: real and simulated IDRs land at **0.6-0.9**, a
-    uniformly random sequence at **1.6**, and homopolymers or other extremes at
-    **3-13**. This is computed before clipping, so it is not capped.
+    near 1. Half of the human IDRs lie between **0.65 and 1.0** and 95% are below
+    **1.6**. A uniformly random sequence is typically about 1.4, and homopolymers
+    run from about 3 to over 400. This is computed before clipping, so it is not
+    capped.
 
     Note that distance to the nearest centroid is *not* a usable absolute
-    measure of typicality. In 90 dimensions even a perfectly ordinary z-vector
-    sits about five times further from its nearest centroid than the centroids
-    sit from each other, because the centroids are cluster means rather than
-    members. Distances are only meaningful compared between sequences.
+    measure of typicality. A typical human IDR sits about twice as far from its
+    nearest centroid as the centroids sit from each other, because the centroids
+    are cluster means rather than members. Distances are only meaningful compared
+    between sequences.
 
-:attr:`GINAssignment.is_typical` combines the two into a coarse screen. It is a
+:attr:`GINAssignment.is_typical` combines the last two into a coarse screen, and
+says nothing about ``separation``. It is a
 heuristic for triage, not a statistical test: the published analysis does not
 define an outlier criterion, and sparrow does not invent one. Treat a sequence it
 flags as unclustered rather than as a member of whatever cluster happened to be
@@ -130,13 +132,14 @@ This matters most for non-human sequences. A yeast or plant IDR scored against
 the human background can be extreme on many compositional features at once,
 saturating them and pushing the vector outside the space the centroids cover. In
 that regime the *patterning* half of the vector is still perfectly meaningful -
-it is z-scored against the sequence's own scrambles and involves no reference set
-at all - but the GIN label is not.
+it compares the sequence with shuffles of itself and involves no reference set at
+all - but the GIN label is not.
 """
 
 import copy
 import csv
 import json
+import numbers
 import os
 import warnings
 
@@ -169,15 +172,13 @@ __all__ = [
 GIN_CLIP = 3.0
 
 #: A sequence drawn from the same population as the background has compositional
-#: z-scores distributed roughly as N(0, 1), so their RMS is about 1. Measured
-#: values: IDR-like sequences land at 0.6-0.9, uniformly random sequence ~1.6,
-#: homopolymers and other extremes 3-13. Above this, treat a GIN label as an
-#: extrapolation - see :attr:`GINAssignment.is_typical`.
+#: z-scores distributed roughly as N(0, 1), so their RMS is about 1. Of the human
+#: IDRs, 95% are below 1.6; homopolymers run from about 3 to over 400. Above this,
+#: treat a GIN label as an extrapolation - see :attr:`GINAssignment.is_typical`.
 TYPICAL_COMPOSITION_RMS_Z = 2.0
 
-#: A clipped feature contributes the same amount to every centroid distance, so
-#: it cannot discriminate between clusters. More than this many, and much of the
-#: vector has stopped carrying information.
+#: A clipped feature only says that a value is beyond the clip, not how far. With
+#: more than this many, a sequence is outside the range the centroids describe.
 TYPICAL_MAX_SATURATED = 5
 
 #: The bundled human GIN references, mapping the name you pass to
@@ -211,10 +212,10 @@ _REFERENCE_FILES = {
 def _archive_score_space(archive):
     """The backend and null method a saved reference's centroids were fit with.
 
-    Archives have recorded this in three ways. Format 1 predates the analytical
-    null, so its centroids always come from scrambles. Format 2 put the null method
-    in the backend's name, as in ``'nardini_scramble'``. Format 3 stores it
-    separately.
+    Archives record this in three ways. Format 1 has no null method, and its
+    centroids always come from scrambles. Format 2 has the null method in the
+    backend's name, as in ``'nardini_scramble'``. Format 3, which :meth:`GINReference.save`
+    writes, has it separately.
 
     Parameters
     ----------
@@ -272,8 +273,8 @@ class GINReference:
     settings : dict or None
         The ``typeset``, ``min_fraction`` and (for ``'nardini'``) ``blob_size`` those
         vectors were computed with, checked in the same way. None if they were not
-        recorded, as for a reference built from a plain array or saved by an earlier
-        version of sparrow. There is then nothing to check.
+        recorded, as for a reference built from a plain array. There is then
+        nothing to check.
     """
 
     def __init__(
@@ -315,10 +316,10 @@ class GINReference:
     def save(self, filename, compressed=True):
         """Save this reference to a NumPy ``.npz`` archive.
 
-        Worth doing: building a reference over a real IDRome costs hours, almost
-        all of it in the NARDINI+ vectors rather than the clustering. Saving also
-        keeps a set of results comparable, since re-clustering with a different
-        seed gives different (equally valid) centroids.
+        Worth doing: it keeps a set of results comparable, since re-clustering with
+        a different seed gives different (equally valid) centroids. It also saves
+        computing the NARDINI+ vectors again, which for a whole IDRome takes far
+        longer than the clustering, and hours if they were made from scrambles.
 
         Parameters
         ----------
@@ -460,9 +461,9 @@ class GINReference:
 
         .. warning::
            This is **not** a threshold for judging whether a sequence belongs to
-           its assigned cluster. In 90 dimensions even a perfectly typical
-           z-vector sits roughly five times this far from its nearest centroid,
-           because centroids are cluster means rather than members. Use
+           its assigned cluster. A typical human IDR sits about twice this far
+           from its nearest centroid, because centroids are cluster means rather
+           than members. Use
            :attr:`GINAssignment.composition_rms_z` for that question.
 
         Returns
@@ -521,7 +522,7 @@ def load_gin_reference(name=DEFAULT_GIN_REFERENCE):
     Notes
     -----
     Both sets are derived from the GIN resource, under its MIT licence. Please cite
-    Ruff et al. (2025) if you use either - see ``sparrow/data/nardini/SOURCES.md``.
+    Ruff et al. (2026) if you use either - see ``sparrow/data/nardini/SOURCES.md``.
 
     Examples
     --------
@@ -691,8 +692,8 @@ class GINAssignment:
         How many of each sequence's 90 features were pinned at the +/-3 clip.
     composition_rms_z : numpy.ndarray
         Root-mean-square of each sequence's 54 compositional z-scores, before
-        clipping: how far its composition sits from the reference IDRome (real
-        IDRs land at 0.6-0.9).
+        clipping: how far its composition sits from the reference IDRome (95% of
+        human IDRs are below 1.6).
     """
 
     def __init__(
@@ -826,8 +827,11 @@ class GINAssignment:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If the requested sequence name is not present.
+            If the requested sequence name is not present, or ``n`` is not a whole
+            number of at least 0.
         """
+        check_cluster_count(n, "n")
+
         if isinstance(name_or_index, str):
             if name_or_index not in self.names:
                 raise SparrowException(f"No sequence named '{name_or_index}' in this assignment.")
@@ -845,6 +849,28 @@ class GINAssignment:
             )
             for i in order
         ]
+
+
+def check_cluster_count(count, name):
+    """Check how many clusters are to be listed, before any are.
+
+    A negative number would otherwise slice the list from its other end, and give
+    nearly every cluster.
+
+    Parameters
+    ----------
+    count : int
+        The number of clusters.
+    name : str
+        The argument it was given as, for the error message.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``count`` is not a whole number of at least 0.
+    """
+    if not isinstance(count, numbers.Integral) or isinstance(count, bool) or count < 0:
+        raise SparrowException(f"{name} must be a whole number of clusters, at least 0, not {count!r}")
 
 
 def _check_same_score_space(backend, null_method, reference):

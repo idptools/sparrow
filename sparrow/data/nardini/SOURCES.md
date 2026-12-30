@@ -6,7 +6,7 @@ This directory holds reference data used by `sparrow.nardini`. The compositional
 
 All files derive from the GIN resource accompanying:
 
-> K. M. Ruff, M. R. King, A. W. Ying, V. Liu, A. Pant, W. E. Lieberman, M. K. Shinn, X. Su, C. Kadoch, R. V. Pappu. *Molecular grammars of predicted intrinsically disordered regions that span the human proteome.* **Cell** (2025).
+> K. M. Ruff, M. R. King, A. W. Ying, V. Liu, A. Pant, W. E. Lieberman, M. K. Shinn, X. Su, C. Kadoch, R. V. Pappu. *Molecular grammars of predicted intrinsically disordered regions that span the human proteome.* **Cell** 189(1), 323-342.e17 (2026).
 
 Source repository: <https://github.com/kierstenruff/RUFF_KING_Grammars_of_IDRs_using_NARDINI-> — distributed under the **MIT licence**, © 2025 kierstenruff. Redistribution here is permitted under that licence, whose text is in [`LICENSE-GIN`](LICENSE-GIN). The authors have confirmed (October 2026) that the same MIT licence covers the official NARDINI+ Colab notebook (`NARDINI+_from_FASTA.ipynb`) and the Google Sheets it reads, below - so it covers the tables here, and the reference implementations sparrow's tests transcribe from that notebook.
 
@@ -18,7 +18,7 @@ The tabular data were retrieved from the Google Sheets that the official NARDINI
 Related method papers that should also be cited as appropriate:
 
 - **NARDINI** — M. C. Cohan, M. K. Shinn, J. M. Lalmansingh, R. V. Pappu. *Uncovering non-random binary patterns within sequences of intrinsically disordered proteins.* J. Mol. Biol. 434(2), 167373 (2022).
-- **NARDINI+** — M. R. King, K. M. Ruff, A. Z. Lin, *et al.*, R. V. Pappu. *Macromolecular condensation organizes nucleolar sub-phases and sets up a pH gradient.* Cell 187, 1889–1906.e24 (2024).
+- **NARDINI+** — M. R. King, K. M. Ruff, A. Z. Lin, *et al.*, R. V. Pappu. *Macromolecular condensation organizes nucleolar sub-phases to set up a pH gradient.* Cell 187, 1889–1906.e24 (2024).
 
 ## Files
 

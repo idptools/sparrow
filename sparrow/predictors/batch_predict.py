@@ -1,6 +1,6 @@
 """The old name of :mod:`sparrow.predictors.batch_predictor`.
 
-The module that runs the ALBATROSS networks over many sequences at once was
+The module that runs sparrow's networks over many sequences at once was
 renamed ``batch_predictor``; the function in it is still ``batch_predict``. This
 name still works, with a ``DeprecationWarning`` naming the new one, for one
 release.

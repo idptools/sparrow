@@ -1,8 +1,9 @@
 """The polymer-model accessor reached as ``Protein.polymeric``.
 
 :class:`Polymeric` gathers, for one sequence, the ALBATROSS predictions of its
-dimensions and the polymer models in the rest of this package, and caches every
-result. The models themselves are plain functions of a sequence, one module per
+dimensions and the polymer models in the rest of this package, and caches the
+results (apart from the two empirical estimates, which are quick to compute). The
+models themselves are plain functions of a sequence, one module per
 model:
 
 * :mod:`sparrow.polymer.analytical_frc` - the Analytical Flory Random Coil (AFRC)

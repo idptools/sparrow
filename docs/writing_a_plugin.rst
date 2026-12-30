@@ -19,7 +19,8 @@ How a plugin is run
    ``Protein``.
 3. Calling it runs its ``calculate(*args, **kwargs)``.
 4. A repeated call with the same arguments returns the cached result, so a
-   plugin should be a pure function of the protein and its arguments.
+   plugin should be a pure function of the protein and its arguments. (Arguments
+   that cannot be a dict key, such as a list, are not cached.)
 
 Plugin Contribution Tutorial
 ----------------------------

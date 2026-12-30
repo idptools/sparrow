@@ -82,7 +82,7 @@ from sparrow.sparrow_exceptions import NullModelWarning, SparrowException
 
 __all__ = ["MAX_ORDER", "MarkovBackground"]
 
-#: The highest order the chain can have: each residue drawn given the 3 before
+#: The highest order the chain can have, with each residue drawn given the 3 before
 #: it, from the background's 4-mers (see :data:`sparrow.null.kmers.MAX_KMER_SIZE`).
 MAX_ORDER = MAX_KMER_SIZE - 1
 
@@ -92,9 +92,9 @@ MAX_ORDER = MAX_KMER_SIZE - 1
 _EIGEN_TOLERANCE = 1e-10
 
 # The most steps of power iteration allowed for each eigenvector. With the yeast
-# proteome as the background, it takes about 20 at order 2 and 40 at order 3.
-# Only a background too small to join its runs up into one chain needs this many,
-# and the tilt then warns if the answer is not close enough.
+# proteome as the background, it takes about 20-30 at order 2 and 50-70 at order 3.
+# Few sequences need this many, and the tilt then warns if the answer is not close
+# enough.
 _MAX_POWER_STEPS = 500
 
 # How much of the vector each step keeps. A chain that can only go round in a

@@ -66,9 +66,9 @@ it, one of them at module scope, so without it collection fails and no tests run
   request](https://help.github.com/articles/using-pull-requests/) (PR). Note that
   after you launch a PR from one of your fork's branches, all
   subsequent commits to that branch will be added to the open pull request
-  automatically.  Each commit added to the PR will be validated for
-  mergability, compilation and test suite compliance; the results of these tests
-  will be visible on the PR page.
+  automatically.  Each commit added to the PR will be checked by the linter,
+  the type checker and the test suite; the results will be visible on the PR
+  page.
 * If you're providing a new feature, you must add test cases and documentation.
 * When the code is ready to go, make sure you run the test suite using pytest.
 * When you're ready to be considered for merging, check the "Ready to go"

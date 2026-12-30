@@ -6,7 +6,7 @@ This describes how the files in this module fit together, and how they relate to
 
 A NARDINI+ vector has two halves that are computed in completely different ways, and almost every design decision here follows from that.
 
-The **patterning** half (36 features by default) asks how non-randomly the residues are *arranged*. Each feature is z-scored against scrambles of the same sequence, so it needs no external data — just the sequence and a random number generator. It is also where essentially all the compute time goes, because it means scoring thousands of shuffled copies.
+The **patterning** half (36 features by default) asks how non-randomly the residues are *arranged*. Each feature is z-scored against shuffles of the same sequence, so it needs no external data. By default the mean and standard deviation over every shuffle are calculated exactly; with `null_method="scramble"` they are estimated from random ones. Either way this is where nearly all the compute time goes, and with scrambles far more of it, because thousands of shuffled copies have to be scored.
 
 The **compositional** half (54 features) asks what the sequence is *made of*. Each feature is z-scored against a reference set of IDRs — a *background* — so it needs external data but almost no compute.
 
@@ -14,7 +14,7 @@ Everything else follows: the background machinery exists only for the second hal
 
 ## Dependency layers
 
-Arrows point from a module to the modules it imports. Nothing points upwards, so the layering is acyclic.
+Arrows point from a module to the modules it imports. Nothing points upwards when the modules are loaded, so the layering is acyclic. (`background.py` and `batch.py` need `Protein`, and import it inside the functions that use it.)
 
 ```
                         Protein  (sparrow/protein.py)
@@ -38,7 +38,7 @@ Arrows point from a module to the modules it imports. Nothing points upwards, so
               gin.py  <--  clustering.py          table.py
                  ^                                   ^
                  |                                   |
-            (consumed by vectors.py, protein_interface.py, batch.py)
+            (consumed by vectors.py and protein_interface.py)
 ```
 
 ### The bottom layer: what actually computes things
@@ -83,21 +83,21 @@ Two directions, and it is worth keeping them straight.
 
 The practical consequence is that `Protein(seq).FCR` and `composition_values(seq)['FCR']` are bit-identical, and a test asserts this for every feature with a counterpart. There is exactly one deliberate exception: `'Frac Polar'` counts cysteine and `Protein.fraction_polar` does not.
 
-`batch.py` closes the loop by writing results *into* `Protein` objects, using two private hooks on `ProteinNardini` (`_cache_key` and `_store`). Those exist so the batch path and the accessor cannot disagree about what a cache entry is keyed on.
+`batch.py` closes the loop by writing results *into* `Protein` objects, using two private hooks on `ProteinNardini` (`_find` and `_store`). Those exist so the batch path and the accessor cannot disagree about what a cache entry is keyed on.
 
 ## Invariants worth not breaking
 
 **The patterning windows are the complete ones.** The omega/kappa statistics average over the `n - b + 1` complete windows. The `nardini` package adds a trailing window of `b - 1` residues divided by `b`; that is an off-by-one, and `test_windows_are_the_complete_windows_only` pins that sparrow does not reproduce it. The default GIN centroids were refit to this convention, so changing it means rebuilding them.
 
-**The compositional feature definitions are frozen.** The bundled per-species backgrounds and the GIN centroids in `sparrow/data/nardini/` were computed against these features, so what each one *means* — its residue set, its scale, its pseudo-count — cannot change without rebuilding them. How a feature is summed can change its last few bits, and that is checked rather than forbidden: the exact last bit of a floating-point sum depends on the order it is added in (even Python's own `sum` changed that in 3.12). When `sparrow.properties` replaced the old per-residue sums, the compositional z-scores of the 24,508 human IDRs moved by at most 8e-15 and not one GIN cluster call changed. Check any change to the arithmetic the same way: per-feature differences in units in the last place against a before/after snapshot, and GIN calls over the human IDRome unchanged.
+**The compositional feature definitions are frozen.** The bundled per-species backgrounds and the GIN centroids in `sparrow/data/nardini/` were computed against these features, so what each one *means* — its residue set, its scale, its pseudo-count — cannot change without rebuilding them. How a feature is summed can change its last few bits, and that is checked rather than forbidden: the exact last bit of a floating-point sum depends on the order it is added in (even Python's own `sum` changed that in 3.12). Summing in a different order has been measured to move the compositional z-scores of the 24,508 human IDRs by at most 8e-15, without changing one GIN cluster call. Check any change to the arithmetic the same way: per-feature differences in units in the last place against a before/after snapshot, and GIN calls over the human IDRome unchanged.
 
-**The gamma fit amplifies rounding.** A patterning z-score uses the mean and variance of a three-parameter gamma fitted by maximum likelihood, and the optimizer only converges to its own tolerance. A change to the arithmetic that moves raw values by 1e-16 therefore moves z-scores by up to about 1e-4: when NARDINI's omega and pair features moved onto the shared `window_delta`, the raw values of 300 human IDRs changed by at most 1.9e-16, the median z-score by 2e-13, the 99th percentile by 2e-5 and the largest by 5e-4, and no GIN call changed. A different seed moves z-scores by about 0.01, so this is far below the noise — but do not expect z-scores to be bit-identical across any change to how the raw values are computed, or across scipy versions.
+**The gamma fit amplifies rounding.** A patterning z-score uses the mean and variance of a three-parameter gamma fitted by maximum likelihood, and the optimizer only converges to its own tolerance. A change to the arithmetic that moves raw values by 1e-16 therefore moves z-scores by up to about 1e-4: in one test, changing the raw values of 300 human IDRs by at most 1.9e-16 moved the median z-score by 2e-13, the 99th percentile by 2e-5 and the largest by 5e-4, and changed no GIN call. A different seed moves z-scores by about 0.01, so this is far below the noise — but do not expect z-scores to be bit-identical across any change to how the raw values are computed, or across scipy versions.
 
 **Seeds derive from sequence content, not batch position.** Break this and `batch.py` silently returns different numbers depending on how work was divided, and `Protein.nardini` stops agreeing with `nardini_vectors`.
 
-**Backends and null methods must not be mixed.** A vector and the centroids it is assigned against must come from the same patterning statistic, z-scored the same way. `gin.py` enforces this by comparing the backend and null method recorded on the result against those recorded on the reference. A bare array records neither, so `assign_gin_clusters` warns if it is given one without a named reference. The typeset, window size and abundance threshold are compared in the same way, through the `settings` that `patterning.recorded_settings` makes. They are None, and so not checked, for arrays and for references saved before they were recorded. The bundled archives do not hold them either; `gin.py` fills in the defaults, which is what `build_corrected_gin_reference.py` uses, so a rebuild with other settings has to change that too.
+**Backends and null methods must not be mixed.** A vector and the centroids it is assigned against must come from the same patterning statistic, z-scored the same way. `gin.py` enforces this by comparing the backend and null method recorded on the result against those recorded on the reference. A bare array records neither, so `assign_gin_clusters` warns if it is given one without a named reference. The typeset, window size and abundance threshold are compared in the same way, through the `settings` that `patterning.recorded_settings` makes. They are None, and so not checked, for arrays, and for archives that do not record them. The bundled archives do not hold them either; `gin.py` fills in the defaults, which is what `build_corrected_gin_reference.py` uses, so a rebuild with other settings has to change that too.
 
-**Patterning is background-independent.** The patterning half never touches the background. `ProteinNardini.patterning()` relies on this to reuse a cached full result rather than re-running the scrambling.
+**Patterning is background-independent.** The patterning half never touches the background. `ProteinNardini.patterning()` relies on this to reuse a cached full result rather than scoring the patterning again.
 
 ## Where the tests live
 

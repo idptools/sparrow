@@ -521,9 +521,10 @@ def test_scd_and_shd_of_short_sequences_are_zero():
     assert patterning.shd(["", "A"]).tolist() == [0.0, 0.0]
 
 
-def test_shd_names_every_residue_missing_from_its_scale():
+@pytest.mark.parametrize("batch", ["ACDEF", encoding.encode_batch("ACDEF")], ids=["string", "encoded"])
+def test_shd_names_every_residue_missing_from_its_scale(batch):
     with pytest.raises(SparrowException, match=r"\['C', 'D', 'E', 'F'\]"):
-        patterning.shd("ACDEF", {"A": 0.5})
+        patterning.shd(batch, {"A": 0.5})
 
 
 def test_shd_takes_any_alphabet_its_scale_covers():

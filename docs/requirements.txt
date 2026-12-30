@@ -1,7 +1,6 @@
 sphinx>=8.1
 sphinx_rtd_theme
 sphinxcontrib-bibtex
-myst-parser
 sphinx-copybutton
 sphinx-autodoc-typehints
 numpy

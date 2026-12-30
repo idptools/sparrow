@@ -32,7 +32,7 @@ use.
    p.compute_kappa_x("ED", "KR")           # a method with options
    p.predictor.disorder()                  # a deep-learning prediction
    p.polymeric.predicted_nu                # a polymer property
-   p.nardini.vector(seed=42)               # a NARDINI+ vector
+   p.nardini.vector()                      # a NARDINI+ vector
 
 For **many sequences** - fifty or fifty thousand - use :func:`sparrow.batch`. It
 makes a ``Protein`` for every sequence with the values you name already
@@ -58,10 +58,10 @@ What sparrow can do
   conformational propensity (chain-expanding and disorder-promoting fractions,
   polyproline II), R/K and E/D ratios, sequence complexity, residue clustering
   (IWD) and patches. See :doc:`../protein/index`.
-* **Linear profiles** - per-residue windowed tracks of any of these, and of
+* **Linear profiles** - windowed, per-residue tracks of many of these, and of
   569 published amino-acid scales (AAindex). See :doc:`../protein/profiles`.
 * **Deep-learning predictions**, through ``Protein.predictor`` - disorder and
-  pLDDT (from metapredict), DSSP secondary structure, polymer dimensions (the
+  pLDDT (mostly from metapredict), DSSP secondary structure, polymer dimensions (the
   ALBATROSS networks: Rg, Re, scaling exponent, asphericity, prefactor),
   phosphorylation, nuclear import and export signals, transactivation domains,
   transmembrane regions, mitochondrial targeting and phase-separation
@@ -72,20 +72,20 @@ What sparrow can do
 * **Domains and motifs** - low-complexity domains, prion-like domains (a
   pure-Python port of PLAAC), eukaryotic linear motifs (ELM), and
   phosphoisoforms. See :doc:`../protein/annotations`.
-* **Molecular grammars** - NARDINI+ feature vectors, with compositional
-  backgrounds you can build yourself, assignment to the 30 human GIN grammars,
-  clustering to derive your own, and parallel computation across a proteome.
-  See :doc:`../protein/nardini` and :doc:`../power_user/nardini`.
-* **Null models** - sequences to compare a sequence with, each with its exact
+* **Molecular grammars** - NARDINI+ feature vectors, which describe how a
+  sequence's residues are arranged and what it is made of, assignment to the 30
+  human GIN clusters, and building clusters of your own. See
+  :doc:`../protein/nardini` and :doc:`../power_user/nardini`.
+* **Null models** - random sequences to compare yours with, all with exactly its
   composition: shuffles in blocks, shuffles that keep every dipeptide, and
-  sequences rebuilt from the k-mers or Markov chain of a background such as a
-  proteome, so with the background's grammar in place of the sequence's own.
-  See :doc:`../null/index`.
-* **Scale** - :func:`sparrow.batch` for ``Protein`` objects, and underneath it,
-  every sequence parameter for a whole batch at once
-  (:mod:`sparrow.properties`), batched network predictions, on the CPU or a
-  GPU, and fixed-length feature vectors for machine learning. See
-  :doc:`../batch/index`.
+  sequences built from the k-mers or Markov chain of a background such as a
+  proteome. See :doc:`../null/index`.
+* **Figures** - a protein drawn along its length, with its domains, profiles and
+  sites, through ``Protein.visualize``. See :doc:`../protein/visualization`.
+* **Many sequences at once** - :func:`sparrow.batch` for ``Protein`` objects, and
+  underneath it, every sequence parameter as an array
+  (:mod:`sparrow.properties`), and batched network predictions on the CPU or a
+  GPU. See :doc:`../batch/index`.
 * **Extensibility** - a plugin system for adding analyses, and a template for
   adding predictors trained with PARROT. See :doc:`../writing_a_plugin` and
   :doc:`../adding_a_predictor`.
@@ -102,19 +102,19 @@ Principles worth knowing
   calculated in one place, :mod:`sparrow.properties`, which ``Protein``,
   :func:`sparrow.batch` and NARDINI+ all call. A value is therefore the same,
   to the last bit, whichever way you reach it, and whether a sequence is
-  scored alone or in a batch of a million.
-* **Failing loudly.** sparrow raises a
-  :class:`~sparrow.sparrow_exceptions.SparrowException` rather than returning a
-  value it cannot stand behind - a residue it does not know, an option that
-  does not exist, a device the machine does not have - and every exception it
-  raises deliberately derives from that one class.
+  scored alone or in a batch of a million. (Network predictions are the exception:
+  in a batch, their last digits can differ.)
+* **Failing loudly.** sparrow raises an error rather than returning a value it
+  cannot stand behind - a residue it does not know, an option that does not
+  exist, a device the machine does not have. It is nearly always a
+  :class:`~sparrow.sparrow_exceptions.SparrowException`; a few functions raise
+  Python's own ``ValueError``, ``KeyError`` or ``TypeError``.
 
 Where to start
 --------------
 
 * :doc:`installation` - set up an environment and install sparrow.
-* :doc:`../examples` - short walkthroughs that end in a figure or a
-  result.
+* :doc:`../examples` - short walkthroughs that end in a figure or a result.
 * :doc:`../protein/index` - everything you can do with one sequence.
 * :doc:`../batch/index` - the same for many.
 

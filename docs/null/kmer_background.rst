@@ -94,8 +94,8 @@ every k-mer as frequent as its residues make it - the nulls are plain
 shuffles, which a test checks.
 
 In a short sequence, blocks of one repeated residue are rarer than the
-background and the composition together call for: with ``k=3``, by 11-19% in
-sequences of about 20 residues, 5-8% in 50, 3-4% in 100 and 1-2% in 250. For
+background and the composition together call for: with ``k=3``, by 7-20% in
+sequences of about 20 residues, falling to 2-4% in 100 and 1-2% in 250. For
 runs of one residue in a short sequence, :doc:`MarkovBackground
 <markov_background>` comes closer. :doc:`composition` explains why.
 
@@ -116,7 +116,7 @@ Sup35's N-terminal region from 4-mers, with the 100 IDRs in sparrow's tests -
    smaller ones, because the background has no k-mer of their size made of the
    residues left. The nulls still have the sequence's composition.
 
-With the yeast proteome as the background, no block of any sequence tested
+With the yeast proteome as the background, no block of any natural sequence tested
 has needed splitting. A residue the background never has at all is refused
 outright (see :doc:`backgrounds`).
 
@@ -128,11 +128,10 @@ composition (:doc:`composition`).
 Speed
 -----
 
-Each null is built a block at a time. With the yeast proteome as the
-background, a null of the 254 residues of Sup35's N-terminal region takes about
-2.5 ms from 3-mers and 5.5 ms from 4-mers, and a null of all 1,081 residues of
-Med15 about 12 ms and 32 ms. Finding the weights for a sequence takes about
-1 ms from 3-mers and 3 ms from 4-mers, once for all its nulls.
+Each null is built a block at a time, so the time grows with the sequence's length.
+With the yeast proteome as the background, a null of 254 residues takes a few
+milliseconds and one of 1,081 residues a few tens. 4-mers take about twice as long as
+3-mers.
 
 When to use it
 --------------

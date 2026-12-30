@@ -27,6 +27,7 @@ The block shuffle
 
 .. autoclass:: sparrow.null.block_shuffle.BlockShuffle
    :no-members:
+   :no-inherited-members:
 
 The k-let shuffle
 -----------------
@@ -37,6 +38,7 @@ The k-let shuffle
 
 .. autoclass:: sparrow.null.klet_shuffle.KletShuffle
    :no-members:
+   :no-inherited-members:
 
 Background k-mer reconstruction
 -------------------------------
@@ -47,6 +49,7 @@ Background k-mer reconstruction
 
 .. autoclass:: sparrow.null.kmer_background.KmerBackground
    :no-members:
+   :no-inherited-members:
 
 The background Markov chain
 ---------------------------
@@ -57,6 +60,7 @@ The background Markov chain
 
 .. autoclass:: sparrow.null.markov_background.MarkovBackground
    :no-members:
+   :no-inherited-members:
 
 .. autodata:: sparrow.null.markov_background.MAX_ORDER
 

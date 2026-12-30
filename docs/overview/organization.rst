@@ -12,7 +12,7 @@ calculations for the whole batch.
 
    sparrow.batch(sequences, names)           many Protein objects, values filled in
           |
-   Protein(sequence)                          one sequence, every value cached
+   Protein(sequence)                          one sequence, its values cached
      .predictor  .polymeric  .nardini  .plugin  .visualize
           |
    sparrow.properties    sparrow.predictors    sparrow.polymer
@@ -78,9 +78,8 @@ The packages
        :class:`~sparrow.visualize.protein_visualizer.ProteinVisualizer` is
        ``Protein.visualize``, which draws them from a protein's own analyses.
    * - :mod:`sparrow.sparrow_exceptions`
-     - :class:`~sparrow.sparrow_exceptions.SparrowException`, which every
-       exception sparrow raises deliberately derives from, and the warnings
-       NARDINI+ and the null models give.
+     - :class:`~sparrow.sparrow_exceptions.SparrowException`, which nearly every
+       error sparrow raises itself is, and the warnings it gives.
 
 How a value is computed
 -----------------------
@@ -93,32 +92,34 @@ reading it again does not recompute it. A method, such as
 ``p.charge_at_pH(6.0)``, is cached under its name and the arguments it was
 called with, so a different ``pH`` is computed afresh, and cached in turn.
 NARDINI+ calls the same functions, which is why a ``Protein`` property and the
-NARDINI+ feature of the same name agree to the last bit.
+matching NARDINI+ feature agree to the last bit (:doc:`../power_user/nardini_features`
+gives the one exception).
 
 **A prediction.** ``p.predictor`` is made on first use. Each prediction method
 reads a network's prediction, which the network's predictor class makes: the
 class loads the trained network from ``sparrow/data/networks/`` the first time
 it is needed, runs it with PARROT, and turns its output into the prediction.
 A network runs once for a sequence however many of its methods are asked - the
-three DSSP methods share one run, for instance. Disorder and pLDDT come from
+three DSSP methods share one run, for instance. Disorder and ``pLDDT()`` come from
 `metapredict <https://github.com/idptools/metapredict>`_ rather than a network
-of sparrow's own.
+of sparrow's own; ``pLDDT2()`` is sparrow's.
 
 **A polymer property.** ``p.polymeric`` calls the polymer models in
-:mod:`sparrow.polymer` (the AFRC model comes from the
+:mod:`sparrow.polymer` (the AFRC and self-avoiding walks come from the
 `afrc <https://github.com/idptools/afrc>`_ package), and its ``predicted_*``
 properties read the ALBATROSS predictions from ``p.predictor``.
 
-**A NARDINI+ vector.** ``p.nardini.vector()`` scrambles the sequence, scores
-its patterning against its scrambles, and its composition against a reference
-set of IDRs - the human IDRome by default - using :mod:`sparrow.nardini`.
+**A NARDINI+ vector.** ``p.nardini.vector()`` scores the sequence's patterning
+against every other order of its own residues, and its composition against a
+reference set of IDRs - the human IDRome by default - using
+:mod:`sparrow.nardini`.
 
 **Many sequences.** :func:`sparrow.batch` reads the names you give it, checks
 them all before computing anything, and then computes each value for the
 whole batch where sparrow can: the scalar properties with
 :func:`sparrow.properties.compute`, every network's predictions in batched
-forward passes, metapredict's with its own batch functions, and the NARDINI+
-scrambles in several processes. It stores each result in its ``Protein``
+forward passes, metapredict's with its own batch functions, and NARDINI+ in
+several processes. It stores each result in its ``Protein``
 exactly where that ``Protein`` would have cached it, so reading it back
 computes nothing. Every other value is computed one ``Protein`` at a time.
 
@@ -128,12 +129,8 @@ by the names :func:`sparrow.batch` uses, with the same code, and has the
 yourself. :mod:`sparrow.visualize.protein_visualizer` turns what each returns
 into a track - a line, boxes or sites - beside the tracks for any values,
 sites and domains of your own, and :mod:`sparrow.visualize.proteinvis` draws
-them. Each is a package whose code is in private modules by what it does:
-in ``proteinvis``, the look of a figure, the checks of its arguments, the
-features and tracks it is made of, drawing each track, laying out the
-sequence, and laying out the whole figure; in ``protein_visualizer``, the
-class, reading what it is given, and turning sparrow's analyses into tracks.
-Everything public is imported from the package itself.
+them. In both, the code is in private modules, and everything public is
+imported from the package itself.
 
 What sparrow depends on
 -----------------------
@@ -143,11 +140,17 @@ What sparrow depends on
 * `PARROT <https://github.com/idptools/parrot>`_ (``idptools-parrot``), and
   through it `PyTorch <https://pytorch.org>`_, to run the trained networks.
 * `metapredict <https://github.com/idptools/metapredict>`_ for disorder and
-  pLDDT.
+  ``pLDDT()``.
 * `afrc <https://github.com/idptools/afrc>`_ for the Analytical Flory Random
-  Coil.
-* `protfasta <https://github.com/idptools/protfasta>`_ to read and write FASTA
-  files.
+  Coil and the self-avoiding walks.
+* `protfasta <https://github.com/holehouse-lab/protfasta>`_ to read and write
+  FASTA files.
+* `matplotlib <https://matplotlib.org>`_ to draw proteins, `pandas
+  <https://pandas.pydata.org>`_ for the ``to_dataframe()`` methods and the ELM
+  classes, `IPython <https://ipython.org>`_ to show sequences in a notebook, and
+  `tqdm <https://tqdm.github.io>`_ for progress bars.
+* `urllib3 <https://urllib3.readthedocs.io>`_ to fetch sequences from UniProt, and
+  `packaging <https://packaging.pypa.io>`_ to compare version numbers.
 * `pyFAMSA <https://github.com/althonos/pyfamsa>`_, only with the
   ``alignment`` extra, for multiple sequence alignment (see
   :doc:`installation`).

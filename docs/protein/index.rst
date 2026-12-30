@@ -100,12 +100,16 @@ Creating a protein
    len(p)            # sequence length
    p.sequence        # the (upper-cased) sequence string
 
-A sequence is stored upper-cased. The calculations accept only the 20 standard
-amino acids and raise a :class:`~sparrow.sparrow_exceptions.SparrowException`
-naming any other residue; ``validate=True`` converts the common non-standard
-ones first, as the class documentation below lists. To read sequences from a
-FASTA file, use :func:`sparrow.read_fasta`, which gives a dict of ``Protein``
-objects keyed by header.
+A sequence is stored upper-cased. The sequence parameters, profiles, predictions
+and NARDINI+ accept only the 20 standard amino acids, and raise a
+:class:`~sparrow.sparrow_exceptions.SparrowException` naming any other residue.
+The annotations - low-complexity and prion-like domains, ELMs and
+phosphoisoforms - do not check, so a sequence with an ``X`` in it is annotated as
+it stands. ``validate=True`` converts the common non-standard residues when the
+``Protein`` is made, as the class documentation below lists.
+
+To read sequences from a FASTA file, use :func:`sparrow.read_fasta`, which gives a
+dict of ``Protein`` objects keyed by header.
 
 .. autoclass:: sparrow.protein.Protein
    :no-members:
@@ -161,8 +165,15 @@ Good to know
   sequence shorter than the window, or one missing a residue group they need.
 * ``hydrophobicity`` is the **mean** over the sequence; for a per-residue track,
   use ``linear_sequence_profile(mode="hydrophobicity")``.
-* Positions are 0-indexed throughout, with an exclusive end, so
-  ``sequence[start:end]`` is the region a method reports.
-* Every exception sparrow raises deliberately derives from
-  :class:`~sparrow.sparrow_exceptions.SparrowException`, so one
-  ``except SparrowException`` covers all of them.
+* The positions a method returns are 0-indexed with an exclusive end, so
+  ``sequence[start:end]`` is the region it reports. The full PLAAC result
+  (``plaac_prion_like_domains(simple=False)``) is the exception: it counts from 1,
+  as the PLAAC program does.
+* The positions you give for a picture count from 1, as residues are usually
+  numbered: those for ``show_sequence``, and the sites, domains and regions for
+  ``visualize``.
+* Nearly every error sparrow raises is a
+  :class:`~sparrow.sparrow_exceptions.SparrowException`, so that is the one to
+  catch. PLAAC raises a ``ValueError`` for a sequence or setting it cannot use, a
+  plugin that does not exist is an ``AttributeError``, and errors from the packages
+  sparrow calls, such as afrc and metapredict, keep their own types.

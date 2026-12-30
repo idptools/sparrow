@@ -15,7 +15,7 @@ The trained networks behind sparrow's predictors, one directory per predictor. E
 | [`phosphorylation`](phosphorylation/README.md) | `thr_phosphorylation` | Threonine phosphorylation probability per residue | `threonine_phosphorylation()` | 1 |
 | [`phosphorylation`](phosphorylation/README.md) | `tyr_phosphorylation` | Tyrosine phosphorylation probability per residue | `tyrosine_phosphorylation()` | 1 |
 | [`plddt2`](plddt2/README.md) | `plddt2` | AlphaFold2's pLDDT per residue | `pLDDT2()` | 1 |
-| [`prefactor`](prefactor/README.md) | `prefactor` | Polymer scaling prefactor, R0 (ALBATROSS) | `prefactor()` | 2 |
+| [`prefactor`](prefactor/README.md) | `prefactor` | Polymer scaling prefactor, A0 (ALBATROSS) | `prefactor()` | 2 |
 | [`pscore`](pscore/README.md) | `pscore` | PScore phase-separation propensity per residue | `pscore()` | 4 |
 | [`re`](re/README.md) | `re` | End-to-end distance (ALBATROSS) | `end_to_end_distance()` | 2 |
 | [`rg`](rg/README.md) | `rg` | Radius of gyration (ALBATROSS) | `radius_of_gyration()` | 2 |
@@ -33,4 +33,4 @@ The trained networks behind sparrow's predictors, one directory per predictor. E
 
 Every network here but `plddt2` was trained with PARROT 1, which saves only a bidirectional LSTM's weights, so its predictor also declares its `ARCHITECTURE`: `"MtO"` (many-to-one) for one value per sequence, or `"MtM"` (many-to-many) for one per residue. A network trained with PARROT 2, as `plddt2` was, records its own architecture, task and encoding, and sparrow loads it with PARROT 2's `Predictor`, so using it needs PARROT 2 installed; both kinds are used the same way.
 
-Older versions stay here so earlier results can be reproduced. To load one, give the version: `batch_predict(sequences, network="rg", version=1)`, or `RgPredictor(version="1")`. To add a network, see the developer guide on predictors (`docs/adding_a_predictor.rst`).
+To load a version other than the default, ask for it by number: `batch_predict(sequences, network="rg", version=1)`, or `RgPredictor(version="1")`. To add a network, see the developer guide on predictors (`docs/adding_a_predictor.rst`).

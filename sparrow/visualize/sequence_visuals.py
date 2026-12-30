@@ -59,7 +59,7 @@ def _residue_spans(
         else:
             c = AA_COLOR[residue]
 
-        # check if residue should be light grey and opaque
+        # check if residue should be light grey
         # This overrides other coloring
         if position in opaque:
             c = _OPAQUE_COLOR
@@ -132,7 +132,7 @@ def show_sequence(
         List of residue types that can be bolded. Useful for highlighting specific residue groups.  Default is an empty list.
 
     opaque_positions : list
-        List of positions (indexing from 1 onwards) which will be grey and slighlty opaque. Useful for highlighting specific regions.
+        List of positions (indexing from 1 onwards) which will be light grey. Useful for highlighting specific regions.
         Note that this defines individual residues so (for example) to grey out residues 10 to 15 would require
         opaque_positions=[10,11,12,13,14,15]. Default is an empty list.
 

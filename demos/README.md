@@ -31,7 +31,7 @@ These are in [`examples/`](../examples).
 | [nardini_module](../examples/nardini_module.ipynb) | NARDINI+ for many sequences, backgrounds, and assigning GIN clusters |
 | [yeast_idrome_gin_construction](../examples/yeast_proteome_gin/yeast_idrome_gin_construction.ipynb) | Making GIN clusters of our own from the yeast proteome |
 
-[sparrow_walk_through](../examples/sparrow_walk_through.ipynb), also in `examples/`, is an older and longer introduction.
+[sparrow_walk_through](../examples/sparrow_walk_through.ipynb), also in `examples/`, is a longer introduction.
 
 ## Running them
 

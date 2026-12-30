@@ -24,13 +24,14 @@ in blocks - in a Jupyter notebook it renders where you call it.
    # get the HTML back instead of rendering it
    html = p.show_sequence(return_raw_string=True)
 
-``blocksize`` and ``newline`` both accept ``-1`` to mean "the length of the
-sequence": ``blocksize=-1`` suppresses the block spacing and ``newline=-1``
-puts everything on one line. Blocks are counted from the start of each line, so
-they line up whatever ``newline`` is. ``bold_positions``, ``bold_residues`` and
-``opaque_positions`` pick out residues, and a position that is not in the
-sequence is warned of; ``colors`` replaces the default color of each residue
-(:data:`~sparrow.data.amino_acids.AA_COLOR`).
+``newline=-1`` puts the whole sequence on one line, in blocks, and
+``blocksize=-1`` puts it on one line with no gaps at all. Blocks are counted from
+the start of each line, so they line up whatever ``newline`` is.
+
+``bold_positions`` and ``bold_residues`` make residues bold, and
+``opaque_positions`` greys them out. Positions count from 1, and one that is not
+in the sequence is warned of. ``colors`` replaces the default color of each
+residue (:data:`~sparrow.data.amino_acids.AA_COLOR`).
 
 The same function works on any sequence string, as
 :func:`sparrow.visualize.sequence_visuals.show_sequence`.
@@ -161,8 +162,9 @@ Your own data goes in by the label of its track:
   Domains that overlap go on rows of their own, as few as they fit on.
 
 Positions count from 1, and a region from ``start`` to ``end`` includes both.
-The regions metapredict and the low-complexity analyses return count from 0
-and leave out their end; ``visualize`` converts them for you.
+sparrow's own analyses count from 0 and leave out their end. ``visualize``
+converts the ones it runs for you, but if you pass such a region in ``domains``
+yourself, give it as ``(start + 1, end)``.
 
 ``sequence`` writes the sequence of the whole protein (``True``), of each
 predicted IDR (``'idrs'``), or of a list of ``(start, end)`` regions, each
@@ -186,7 +188,7 @@ to plot the protein beside others with
 
 :doc:`../power_user/plotting` covers the tracks, and the figure's size, style
 and saving. The notebook ``demos/protein_visualization/protein_viz_2.ipynb``,
-in sparrow's repository, walks through examples of everything on this page, and
+in sparrow's repository, walks through examples of these plots, and
 ``demo.ipynb`` beside it makes every kind of track by hand.
 
 Reference

@@ -168,5 +168,4 @@ Checking a new model
 Two things are worth a test for any null model: that every null has the
 length and composition the model promises, and that the same seed gives the
 same nulls while different sequences get different ones. The tests of the
-built-in models, in ``sparrow/tests/test_null.py``, run those checks over every
-model, and are a starting point.
+built-in models, in ``sparrow/tests/test_null.py``, are a starting point.

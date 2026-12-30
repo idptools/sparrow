@@ -498,6 +498,8 @@ def test_unknown_keywords_are_rejected_not_swallowed():
     # a near-miss gets a suggestion rather than a bare rejection
     with pytest.raises(SparrowException, match="Did you mean 'n_processes'"):
         nardini_vectors(sequences, n_procs=8, **OPTIONS)
+    with pytest.raises(SparrowException, match="Did you mean 'null_method'"):
+        nardini_vectors(sequences, null_methd="scramble", **OPTIONS)
 
     # a real protfasta option is still wrong when the input is not a file
     with pytest.raises(SparrowException, match="only forwarded to protfasta"):

@@ -159,6 +159,12 @@ def test_kappa_profile_is_the_kappa_of_each_window():
         np.testing.assert_array_equal(profile, patterning.kappa(_windows(sequence, window_size)))
 
 
+def test_shd_profile_is_the_shd_of_each_window():
+    for sequence, window_size in _random_cases(6):
+        profile = profiles.window_profile(sequence, patterning.shd, window_size, end_mode="")[0]
+        np.testing.assert_array_equal(profile, patterning.shd(_windows(sequence, window_size)))
+
+
 def test_the_direct_and_general_net_charge_profiles_agree():
     for sequence, window_size in _random_cases(5):
         direct = profiles.net_charge_profile(sequence, window_size)[0]

@@ -30,18 +30,15 @@ Protein would compute for itself. That is asserted directly in
 ``test_nardini_batch.py``.
 
 Each worker computes both halves of its chunk's vectors, but the patterning half
-is where the cost is: at 1,000 scrambles it costs about 100x the compositional
-half of a sequence scored on its own, and over 1,000x once the compositional half
-is computed for a whole chunk at once, which needs no scrambles at all.
+is where nearly all the cost is, with either null.
 
 Cost
 ----
-With the default, analytical null, a few milliseconds per IDR. With scrambles,
-roughly 90 ms per IDR at 1,000 scrambles and 240 ms at 10,000 (200-residue IDR)
-on one core, so a 25,000-IDR proteome is about 40 minutes or 1.7 hours serially -
-divided by however many cores you give it. Worker start-up costs about a second
-each because sparrow has to be imported in every process, which is why this is
-worth using for hundreds of sequences and not for five.
+On one core, the default, analytical null takes a few milliseconds per IDR, so a
+25,000-IDR proteome takes a few minutes. With scrambles it takes an hour or more at 1,000
+scrambles and several at 10,000. Divide by however many cores you give it. Where workers
+have to be spawned (see :func:`nardini_proteins`), each one spends about a second
+importing sparrow first, so this is worth using for hundreds of sequences and not for five.
 """
 
 import os
@@ -418,7 +415,7 @@ def nardini_proteins(
         or one too short for the window. ``'raise'`` (default) propagates.
         ``'skip'`` omits it from the returned collection and warns with a summary,
         which is usually what you want for a real proteome where a handful of
-        entries are malformed and the run takes hours. It applies to sequences
+        entries are malformed. It applies to sequences
         only: an option that is not valid always raises, before anything is scored.
 
     Returns
@@ -457,7 +454,7 @@ def nardini_proteins(
 
     See Also
     --------
-    sparrow.nardini.vectors.nardini_vectors : The single-process equivalent, which returns
+    sparrow.nardini.vectors.nardini_vectors : The same calculation, which returns
         a matrix rather than Protein objects.
     """
     if on_error not in ("raise", "skip"):

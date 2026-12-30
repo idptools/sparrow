@@ -33,8 +33,8 @@ background that ships with sparrow, or build one from your own set of IDRs:
     result.top_features("IDR1", n=5)    # most non-random features
     result.to_dataframe()               # ... or pandas, if you prefer
 
-The 90 features are 36 patterning z-scores (against each sequence's own
-scrambles) plus 54 compositional z-scores (against the background). The
+The 90 features are 36 patterning z-scores (against shuffles of each sequence's
+own residues) plus 54 compositional z-scores (against the background). The
 patterning half needs no background, so ``background`` may be omitted to get just
 those 36 features.
 
@@ -68,8 +68,8 @@ Assignment uses the bundled centroids that match how the vectors were computed:
 :func:`~sparrow.nardini.batch.nardini_proteins` takes sequences or
 :class:`~sparrow.protein.Protein` objects and returns Protein objects with the
 results attached, so the expensive part happens once. Parallelism does not change
-the numbers: per-sequence seeds derive from the sequence rather than its position
-in a batch, so a vector is unaffected by how the input was chunked.
+the numbers: with scrambles, each sequence's seed comes from the sequence rather than its
+position in a batch, so a vector is unaffected by how the input was chunked.
 
 **5. Or derive your own grammars instead of using the published ones**
 
@@ -134,10 +134,11 @@ non-random binary patterns within sequences of intrinsically disordered
 proteins. J. Mol. Biol. 434, 167373 (2022).
 
 King, M. R. et al. Macromolecular condensation organizes nucleolar sub-phases
-and sets up a pH gradient. Cell 187, 1889-1906.e24 (2024). [NARDINI+]
+to set up a pH gradient. Cell 187, 1889-1906.e24 (2024). [NARDINI+]
 
 Ruff, K. M. et al. Molecular grammars of predicted intrinsically disordered
-regions that span the human proteome. Cell (2025). [GIN resource]
+regions that span the human proteome. Cell 189, 323-342.e17 (2026).
+[GIN resource]
 
 If you use this module, please cite the original NARDINI work above.
 """

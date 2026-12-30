@@ -62,9 +62,6 @@ extensions = [
     "redirects",
 ]
 
-# Markdown, for the changelog page, which includes CHANGELOG.md
-extensions.append("myst_parser")
-
 # Extensions used where they are installed, as they are on Read the Docs (from
 # docs/requirements.txt); a build without them is otherwise the same
 OPTIONAL_EXTENSIONS = [
@@ -163,10 +160,6 @@ suppress_warnings = [
     "ref.python",
     "bibtex.duplicate_citation",
     "bibtex.duplicate_label",
-    # CHANGELOG.md, included by changelog.rst, starts its sections at H2
-    # beneath the page's own title, and its older entries skip from H2 to H4;
-    # both render as intended
-    "myst.header",
 ]
 
 # numpy-style docstrings describe types in prose ("int, optional", "sequence of
@@ -204,6 +197,8 @@ _UNDOCUMENTED_EXTERNAL_TYPES = [
 nitpick_ignore_regex = [("py:class", pattern) for pattern in _TYPE_PROSE + _UNDOCUMENTED_EXTERNAL_TYPES]
 # protfasta's inventory has read_fasta but not its exception class
 nitpick_ignore_regex.append(("py:exc", r"protfasta\.protfasta_exceptions\..*"))
+# urllib3 has no intersphinx inventory here
+nitpick_ignore_regex.append(("py:exc", r"urllib3\..*"))
 
 # -- Options for sphinxcontrib-bibtex ---------------------------------------
 

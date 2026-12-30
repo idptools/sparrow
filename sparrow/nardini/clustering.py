@@ -25,8 +25,8 @@ it onto human ones::
 
 Any backend works, and so do vectors without a background, whose centroids then hold
 the patterning features alone. The centroids record which statistic, null method and
-settings produced them, and ``assign_gin_clusters`` refuses to mix spaces - so ``'iwd'`` vectors against
-``'iwd'`` centroids is fine, while ``'iwd'`` vectors against the bundled
+settings produced them, and ``assign_gin_clusters`` refuses to mix them - so ``'iwd'``
+vectors against ``'iwd'`` centroids is fine, while ``'iwd'`` vectors against the bundled
 ``'nardini'`` centroids is not.
 
 Reproducing the published clusters
@@ -65,12 +65,11 @@ published centroids rather than clustered afresh. See :ref:`gin-centroid-compari
 
 Cost
 ----
-The clustering itself takes seconds. So do the vectors of a few hundred IDRs with the
-default, analytical null. With scrambles the vectors are the expensive part, at
-roughly 90 ms per IDR at 1,000 scrambles and 240 ms at 10,000 (for a 200-residue
-IDR), so a 25,000-IDR proteome is around 40 minutes or 1.7 hours single-core. It
-parallelizes trivially over sequences, and
-:meth:`~sparrow.nardini.gin.GINReference.save` means you pay it once.
+The clustering itself takes seconds. With the default, analytical null the vectors of
+25,000 IDRs take a few minutes on one core. With scrambles they are the expensive part,
+at an hour or more for 1,000 scrambles and several for 10,000. Either way
+:func:`~sparrow.nardini.batch.nardini_proteins` and the ``n_processes`` option of
+:func:`~sparrow.nardini.vectors.nardini_vectors` share the work between cores.
 """
 
 import warnings
@@ -110,8 +109,8 @@ _DESCRIPTION_MIN_Z = 0.5
 
 #: Average sequences per cluster below which :func:`build_gin_reference` warns.
 #: k-means returns k centroids no matter how little structure the data holds, and
-#: the result still assigns every query to something. The published analysis had
-#: 24,508 IDRs across 30 clusters, about 800 each, so this is a generous floor.
+#: the result still assigns every query to something. The published analysis
+#: clustered 4,529 IDRs into 30, about 150 each, so this is a generous floor.
 MIN_SEQUENCES_PER_CLUSTER = 10
 
 
@@ -256,7 +255,7 @@ def build_gin_reference(
         The vectors to cluster. A :class:`~sparrow.nardini.vectors.NardiniResult`
         is preferred, since it carries the feature names and the backend. A raw
         ``(n_sequences, n_features)`` array also works, in which case
-        ``feature_names`` and ``backend`` should be given.
+        ``feature_names``, ``backend`` and ``null_method`` should be given.
     k : int, optional
         Number of clusters. Default 30, matching the published analysis. There is
         nothing magic about 30 for your own data.
@@ -279,6 +278,9 @@ def build_gin_reference(
     backend : str, optional
         Which patterning statistic produced the vectors. Taken from ``result``
         when available; required for a bare array if it was not ``'nardini'``.
+    null_method : {'analytical', 'scramble'}, optional
+        How the patterning z-scores were computed. Taken from ``result`` when
+        available; required for a bare array if it was not ``'analytical'``.
 
     Returns
     -------
@@ -429,9 +431,11 @@ def compare_gin_references(reference, other=None, clip=GIN_CLIP):
     dict
         ``'pairs'`` is a list of dicts, each with ``'cluster'``, ``'description'``,
         ``'matched_cluster'``, ``'matched_description'``, ``'distance'`` and
-        ``'num_idrs'``. There is one per cluster of whichever reference has fewer, and
-        ``'unmatched'`` counts the clusters of the other that are left without a
-        partner. ``'mean_distance'`` and ``'median_distance'`` summarize the match.
+        ``'num_idrs'``. There is one per cluster of whichever reference has fewer:
+        ``'num_pairs'`` says how many, and ``'unmatched'`` counts the clusters of the
+        other that are left without a partner. ``'mean_distance'``,
+        ``'median_distance'`` and ``'max_distance'`` summarize the match, and
+        ``'clip'`` records ``clip``.
 
         Two yardsticks make those numbers interpretable, and you need both.
         ``'separation_scale'`` is the typical spacing between the *other*

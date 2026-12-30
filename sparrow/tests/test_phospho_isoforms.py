@@ -118,3 +118,24 @@ def test_a_batch_is_limited_by_all_its_isoforms_together(make_nothing):
     phospho_isoforms.check_isoforms_fit_in_memory([Protein(sequence)])
     with pytest.raises(SparrowException, match="over the limit of 2 GB"):
         sparrow.batch([sequence] * 10, "generate_phosphoisoforms")
+
+
+@pytest.mark.parametrize(
+    ("options", "problem"),
+    [
+        ({"phospho_rate": 2}, "phospho_rate must be between 0 and 1"),
+        ({"phospho_rate": float("nan")}, "phospho_rate must be between 0 and 1"),
+        ({"phospho_rate": "0.5"}, "phospho_rate must be between 0 and 1"),
+        ({"max_memory_GB": 0}, "max_memory_GB must be a number above 0"),
+        ({"max_memory_GB": "2"}, "max_memory_GB must be a number above 0"),
+        # this used to turn the limit off
+        ({"max_memory_GB": float("nan")}, "max_memory_GB must be a number above 0"),
+    ],
+)
+def test_options_are_checked_before_any_site_is_predicted(monkeypatch, options, problem):
+    def fail(protein):
+        raise AssertionError("ran the networks")
+
+    monkeypatch.setattr(phospho_isoforms, "_predict_all_phosphosites", fail)
+    with pytest.raises(SparrowException, match=problem):
+        Protein(SEQ).generate_phosphoisoforms(mode="predict", **options)

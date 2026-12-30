@@ -2,7 +2,7 @@
 
 AAindex1 is a collection of 500+ published indices that each map the 20 standard
 amino acids to a numerical value (hydropathy, volume, secondary-structure
-propensity, etc.). The raw database ships with sparrow as
+propensity, etc.). sparrow ships it, with three newer scales added, as
 ``sparrow/data/properties/aaindex1.json``; this module loads it and exposes each
 index under a readable, unique identifier.
 
@@ -44,7 +44,7 @@ _RENAMED_FUNCTIONS = {
     "get_property_metadata": "property_metadata",
 }
 
-# the 20 standard amino acids every AAindex entry provides a value for
+# the 20 standard amino acids; a few AAindex entries have no value for one or more
 VALID_AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
 
 # generic words skipped when picking the single "meaning" word of a description

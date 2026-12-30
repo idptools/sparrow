@@ -79,17 +79,14 @@ DEFAULT_REFERENCE = "human"
 def _background_key(background):
     """Return a stable cache key identifying a background by its *contents*.
 
-    This used to be ``id(background)`` for :class:`NardiniBackground` objects,
-    which is unsound. The cache stores only the key, so it keeps no reference to
-    the background: once the caller drops theirs the object is collected and
-    CPython is free to allocate the next background at the same address. The
-    memoized result for the *old* background was then returned for the new one -
-    silently, and wrongly. It reproduces in a handful of allocations, and was
-    observed reporting a compositional z-score of +19.8 where the correct answer
-    was -4.7.
+    Its ``id()`` would not do for a :class:`NardiniBackground`. The cache stores
+    only the key, so it keeps no reference to the background: once the caller
+    drops theirs the object is collected, and CPython is free to allocate the next
+    background at the same address, which would then be given the first one's
+    results.
 
-    Hashing the mean/std arrays fixes that, and has the side benefit that two
-    separately-built but identical backgrounds now share a cache entry.
+    Hashing the mean/std arrays avoids that, and has the side benefit that two
+    separately-built but identical backgrounds share a cache entry.
 
     Parameters
     ----------
@@ -100,7 +97,7 @@ def _background_key(background):
     -------
     hashable
         A key that depends on the background's contents rather than its identity.
-        Species names and paths are keyed by their own string value, as before.
+        Species names and paths are keyed by their own string value.
     """
     if background is None:
         return None
@@ -335,11 +332,12 @@ class ProteinNardini:
         Returns
         -------
         sparrow.nardini.table.FeatureVector
-            Labelled vector of 90 values (or 36 if ``background`` is None).
+            Labelled vector of 90 values, or 36 if ``background`` is None. With
+            ``typeset='9'``, 99 or 45.
 
         Examples
         --------
-        >>> v = p.nardini.vector(seed=42)              # doctest: +SKIP
+        >>> v = p.nardini.vector()                     # doctest: +SKIP
         >>> v["Frac K+R"], v["pol-neg"]                # doctest: +SKIP
         >>> v.to_numpy().shape                         # doctest: +SKIP
         (90,)
@@ -392,7 +390,7 @@ class ProteinNardini:
 
         Examples
         --------
-        >>> p.nardini.patterning(seed=1).to_dict()     # doctest: +SKIP
+        >>> p.nardini.patterning().to_dict()           # doctest: +SKIP
         {'pol-pol': 0.41, 'pol-neg': -1.84, ...}
         """
         from sparrow.nardini.table import FeatureVector
@@ -587,9 +585,11 @@ class ProteinNardini:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If ``method`` is not a NARDINI method, or a GIN method is given no
-            background.
+            If ``method`` is not a NARDINI method, a GIN method is given no
+            background, or ``gin_report`` an ``n_alternatives`` it cannot use.
         """
+        from sparrow.nardini.gin import check_cluster_count
+
         patterning_options = (
             "num_scrambles",
             "seed",
@@ -603,6 +603,8 @@ class ProteinNardini:
             return {"background": arguments["background"]} | {name: arguments[name] for name in patterning_options}
         if method == "patterning":
             return {"background": None} | {name: arguments[name] for name in patterning_options}
+        if method == "gin_report":
+            check_cluster_count(arguments["n_alternatives"], "n_alternatives")
         if method in ("gin_cluster", "gin_report"):
             return cls._gin_options(
                 arguments["background"],
@@ -669,7 +671,7 @@ class ProteinNardini:
 
         Examples
         --------
-        >>> p.nardini.gin_cluster(seed=42)["description"]    # doctest: +SKIP
+        >>> p.nardini.gin_cluster()["description"]           # doctest: +SKIP
         'Weak positive charge'
         """
         assignment = self._gin_assignment(background, num_scrambles, seed, reference, null_method)
@@ -697,7 +699,7 @@ class ProteinNardini:
         seed : int or None, optional
             As for :meth:`gin_cluster`.
         n_alternatives : int, optional
-            How many runner-up clusters to list. Default 3.
+            How many runner-up clusters to list; 0 lists none. Default 3.
         reference : sparrow.nardini.gin.GINReference or str, optional
             As for :meth:`gin_cluster`.
         null_method : {'analytical', 'scramble'}, optional
@@ -711,17 +713,20 @@ class ProteinNardini:
         Raises
         ------
         sparrow.sparrow_exceptions.SparrowException
-            If ``background`` is None - GIN needs the full 90-feature vector.
+            If ``background`` is None - GIN needs the full 90-feature vector - or
+            ``n_alternatives`` is not a whole number of at least 0.
 
         Examples
         --------
-        >>> print(p.nardini.gin_report(seed=42))       # doctest: +SKIP
+        >>> print(p.nardini.gin_report())              # doctest: +SKIP
         """
         from sparrow.nardini.gin import (
             TYPICAL_COMPOSITION_RMS_Z,
             TYPICAL_MAX_SATURATED,
+            check_cluster_count,
         )
 
+        check_cluster_count(n_alternatives, "n_alternatives")
         assignment = self._gin_assignment(background, num_scrambles, seed, reference, null_method)
         record = assignment.records()[0]
 

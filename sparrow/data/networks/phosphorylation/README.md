@@ -46,6 +46,6 @@ Each file holds the weights of a bidirectional LSTM network (BRNN) trained with 
 
 ## Notes
 
-By default the three methods return a mask, 1 at each predicted site and 0 elsewhere: a window of 4 residues either side slides along the sequence, and wherever the residue at its centre has a probability above 0.6, every residue of the target type in the window is called a site. `raw_values=True` returns the probabilities instead, and `return_sites_only=True` the positions of the sites. Each method reads its network's cached prediction, so whichever of these it is asked for, the network runs once per sequence.
+By default the three methods return a mask, 1 at each predicted site and 0 elsewhere: a window of 4 residues either side slides along the sequence, and wherever the residue at its centre has a probability of at least 0.6, every residue of the target type in the window is called a site. `raw_values=True` returns the probabilities instead, and `return_sites_only=True` the positions of the sites. Each method reads its network's cached prediction, so whichever of these it is asked for, the network runs once per sequence.
 
 The [networks README](../README.md) describes how the versioned files are named and loaded.

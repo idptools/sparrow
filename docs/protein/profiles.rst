@@ -32,7 +32,8 @@ arguments, and differ in what each window is scored by:
   accession. Every scale is listed, with its source, on
   :doc:`../power_user/aaindex`. These are the published values, so
   ``"hydropathy-kyte-1982"`` is 4.5 lower everywhere than the
-  ``"hydrophobicity"`` mode above.
+  ``"hydrophobicity"`` mode above. A few scales have no value for some residue,
+  and raise an error for a sequence that contains it.
 
 The ends
 --------
@@ -47,7 +48,8 @@ how:
 * ``""`` leaves them off, giving the windows alone.
 
 ``smooth``, if given, smooths the profile with a Savitzky-Golay filter (a
-third-order polynomial) over that many residues, which must be odd.
+third-order polynomial) over that many residues. Use an odd number of at least 5,
+and no larger than the number of values in the profile.
 
 For a whole list of sequences at once, :mod:`sparrow.properties.profiles` gives
 the same profiles, and can profile *any* of sparrow's batch properties; see

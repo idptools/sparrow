@@ -148,8 +148,7 @@ Speed
 -----
 
 A null of a 254-residue sequence takes about 0.1 ms with ``k=3`` and 0.2 ms with
-``k=1``, which has the most blocks to move, so a million nulls take two to four
-minutes.
+``k=1``, which has the most blocks to move, so a million nulls take a few minutes.
 
 When to use it
 --------------

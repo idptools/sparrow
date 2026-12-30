@@ -66,6 +66,7 @@ class Protein:
             * ``Z -> Q``
             * ``* -> <empty string>``
             * ``- -> <empty string>``
+            * a space ``-> <empty string>``
 
         Raises
         ------
@@ -167,7 +168,7 @@ class Protein:
         """
         Molecular weight of the protein in Daltons.
 
-        Computed as the sum of the standard residue molecular weights minus one
+        Computed as the sum of the amino acids' molecular weights minus one
         water molecule per peptide bond. Calculated on first access and cached.
 
         Returns
@@ -737,7 +738,7 @@ class Protein:
         NB1: kappa will return as -1 if
 
         1. the sequence is shorter than the window size
-        2. There are no residues from either group1 or group2
+        2. group1 has no residues in the sequence, or group2 has none
 
         The function will raise an exception if the windowsize is < 2
 
@@ -762,10 +763,10 @@ class Protein:
         analytically determine the deltamax sequence for arbitrary
         windowsizes.
 
-        This both addresses a previous (subtle) limitation in kappa, but also
-        buys a ~100x speedup compared to previous reference implementations.
-        As a final note, I (Alex) wrote the original reference implementation
-        in localCIDER, so feel comfortable criticising its flaws!
+        This both addresses a (subtle) limitation of the reference
+        implementation, in localCIDER, and is ~100x faster than it. As a final
+        note, I (Alex) wrote that implementation, so feel comfortable
+        criticising its flaws!
 
         NB4: If no residues are provided in group2 then the function assumes
         all residues not defined in group1 are in group2 and the function
@@ -795,7 +796,8 @@ class Protein:
         -------
         float
             The generalized kappa value. If ``flatten`` is True this is
-            guaranteed to be between 0 and 1 (unless it is -1; see above). If
+            guaranteed to be between 0 and 1, or -1 if the sequence is shorter
+            than the window or is missing a group. If
             ``flatten`` is False values above 1 are possible but indicate kappa
             is not a useful metric for the sequence.
         """
@@ -857,7 +859,8 @@ class Protein:
         Returns
         --------
         float
-            Float that is positive
+            The IWD, which is 0 or more. It is 0 if the sequence has fewer than
+            two of the target residues.
 
         """
         residues = encoding.normalize_residue_selector(
@@ -1042,6 +1045,8 @@ class Protein:
         ------
         sparrow.sparrow_exceptions.ProteinException
             If ``charge`` is not ``'-'`` or ``'+'``.
+        sparrow.sparrow_exceptions.SparrowException
+            If the sequence is shorter than the window of 8 residues.
         """
 
         # ensure valid charge is passed
@@ -1077,6 +1082,11 @@ class Protein:
         -------
         float
             A non-negative value; 0.0 if the sequence lacks either charge.
+
+        Raises
+        ------
+        sparrow.sparrow_exceptions.SparrowException
+            If the sequence is shorter than the window of 8 residues.
         """
 
         if "compute_bivariate_iwd_charged_weighted" not in self.__results:
@@ -1183,8 +1193,8 @@ class Protein:
 
         smooth : int or None
             Selector which allows you to smooth the data over a windowsize. Note window
-            must be an odd number (applies a savgol_filter with a 3rd order polynomial
-            which requires an odd number). A ``'kappa'`` profile with any undefined (-1)
+            should be an odd number of at least 5, and no larger than the number of values
+            (applies a savgol_filter with a 3rd order polynomial). A ``'kappa'`` profile with any undefined (-1)
             window cannot be smoothed.
 
         Returns
@@ -1329,8 +1339,9 @@ class Protein:
             * ``'zero-ends'`` : leading/lagging values set to zero.
 
         smooth : int or None
-            Optional smoothing window. Must be an odd number (applies a
-            savgol_filter with a 3rd order polynomial). Default is None.
+            Optional smoothing window. Should be an odd number of at least 5, and
+            no larger than the number of values (applies a savgol_filter with a
+            3rd order polynomial). Default is None.
 
         Returns
         -------
@@ -1401,10 +1412,10 @@ class Protein:
         **kwargs
             Passed through to the underlying extractor
             (:func:`sparrow.sequence_analysis.sequence_complexity.low_complexity_domains_holt`
-            or its ``_permissive`` variant). Common options:
+            or its ``_permissive`` variant):
 
             ``residue_selector`` : str
-                One or more one-letter amino acid codes (e.g. ``'Q'`` or ``'ED'``).
+                Required. One or more one-letter amino acid codes (e.g. ``'Q'`` or ``'ED'``).
             ``minimum_length`` : int, default 15
                 Minimum allowed LCD length.
             ``max_interruption`` : int, default 5
@@ -1483,7 +1494,9 @@ class Protein:
         Parameters
         ----------
         mode : {'holt', 'holt-permissive'}
-            Where the search runs, as above. Default is ``'holt'``.
+            ``'holt'`` ends a domain at every run of more than
+            ``max_interruption`` other residues; ``'holt-permissive'`` has no
+            such limit. Default is ``'holt'``.
         **kwargs
             What defines a domain, passed through to
             :func:`~sparrow.sequence_analysis.sequence_complexity.low_complexity_domains_holt`
@@ -1696,7 +1709,7 @@ class Protein:
             (nothing bolded by residue type).
 
         opaque_positions : list, optional
-            List of positions (indexing from 1 onwards) which will be greyed out and slightly opaque. Useful for de-emphasizing specific regions.
+            List of positions (indexing from 1 onwards) which will be greyed out. Useful for de-emphasizing specific regions.
             Note that this defines individual residues so (for example) to grey out residues 10 to 15 would require
             opaque_positions=[10,11,12,13,14,15]. Default is None (nothing greyed out).
 
@@ -1763,16 +1776,17 @@ class Protein:
         Access to NARDINI / NARDINI+ analysis for this sequence.
 
         NARDINI asks whether the residues in an IDR are arranged non-randomly, by
-        comparing the sequence against scrambles of itself. NARDINI+ adds a block
-        of compositional features scored against a reference set of IDRs, and the
+        comparing the sequence with every way its own residues could be shuffled.
+        NARDINI+ adds a block of compositional features scored against a reference set of IDRs, and the
         GIN resource groups the human IDRome into 30 clusters of shared molecular
         grammar that a sequence can be matched to.
 
         The accessor is created on first access and cached, and each result is
         memoized per unique set of options.
 
-        Everything returns labelled NumPy containers
-        (:class:`~sparrow.nardini.table.FeatureVector`), not pandas objects.
+        ``vector()``, ``patterning()`` and ``composition()`` return labelled NumPy
+        containers (:class:`~sparrow.nardini.table.FeatureVector`), not pandas
+        objects. ``gin_cluster()`` returns a dict and ``gin_report()`` a string.
 
         Returns
         -------
@@ -1846,18 +1860,17 @@ class Protein:
 
         Currently available predictors include:
 
-            * disorder : per-residue disorder prediction
+            * disorder, disorder_domains, binary_disorder : per-residue disorder, and the IDRs
             * pLDDT, pLDDT2 : per-residue AlphaFold2 confidence (metapredict's, sparrow's own)
-            * dssp : per-residue DSSP secondary-structure class
-            * nes : nuclear export signal
-            * nls : nuclear import signal
-            * phosphorylation : serine / threonine / tyrosine
-            * pscore : phase-separation propensity
-            * tad : transactivation domains
-            * mitochondrial_targeting
+            * dssp_helicity, dssp_extended, dssp_coil : per-residue secondary structure
+            * serine_phosphorylation, threonine_phosphorylation, tyrosine_phosphorylation
+            * nuclear_export_signal, nuclear_import_signal
+            * transactivation_domains
             * transmembrane_regions
-            * rg / re : radius of gyration / end-to-end distance
-            * asphericity, prefactor, scaling_exponent
+            * mitochondrial_targeting_sequence
+            * pscore : phase-separation propensity
+            * radius_of_gyration, end_to_end_distance, asphericity, prefactor,
+              scaling_exponent : polymer dimensions, from the ALBATROSS networks
 
         Returns
         -------

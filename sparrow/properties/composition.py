@@ -18,11 +18,11 @@ How the arithmetic is done
 --------------------------
 A fraction is the summed integer count of the residues in the set, divided by the
 length - one rounding, whatever the set. That makes it independent of the order
-the residues are listed in, which the previous implementation (summing one
-per-residue fraction at a time) was not, and it is the more accurate of the two.
-Weighted sums over residues (mean scales, molecular weight) accumulate one
-residue column at a time in a fixed order, so a sequence gets the same value
-whether it is computed alone or as part of a batch of any size.
+the residues are listed in, which summing one per-residue fraction at a time
+would not be, and it is the more accurate of the two. Weighted sums over residues
+(mean scales, molecular weight) are taken one row at a time, never as a matrix
+product, so a sequence gets the same value whether it is computed alone or as part
+of a batch of any size.
 
 Empty sequences
 ---------------
@@ -67,8 +67,8 @@ __all__ = [
     "seg_complexity",
 ]
 
-#: Mass of the water lost when a peptide bond forms, in Daltons (Da). sparrow
-#: has always used 18, the nominal mass; the monoisotopic mass is 18.011.
+#: Mass of the water lost when a peptide bond forms, in Daltons (Da). This is
+#: the nominal mass; the monoisotopic mass is 18.011.
 WATER_MASS_DA = 18.0
 
 

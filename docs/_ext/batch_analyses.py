@@ -376,11 +376,11 @@ def _computed(name: str, accessor: str | None, attribute: str, is_property: bool
 
     if name in _READS:
         read = " and ".join(f"``{read_name}``" for read_name in _READS[name])
-        return f"One protein at a time, from {read}, which is predicted for the whole batch first.", "what it reads"
+        return f"One protein at a time, from {read}, predicted for the whole batch first.", "what it reads"
 
     if accessor == "nardini" and attribute in _NARDINI_SCRAMBLED:
         sentence = (
-            "For the whole batch at once: the scrambles run in ``n_processes`` processes, with "
+            "For the whole batch at once, in ``n_processes`` processes, with "
             ":func:`~sparrow.nardini.batch.nardini_proteins`, once for each set of options."
         )
         return sentence, "yes"

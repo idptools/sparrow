@@ -3,7 +3,7 @@
 A NARDINI+ vector has two halves, and they get their null models from different
 places:
 
-* the **patterning** features are z-scored against scrambles of each individual
+* the **patterning** features are z-scored against shuffles of each individual
   sequence, so they need no external reference (see
   :mod:`sparrow.nardini.patterning`); while
 * the **compositional** features are z-scored against the distribution of those
@@ -365,7 +365,7 @@ def load_reference_background(species="human"):
     Notes
     -----
     These data are redistributed from the GIN resource under the MIT licence.
-    Please cite Ruff et al. (2025) if you use them - see
+    Please cite Ruff et al. (2026) if you use them - see
     ``sparrow/data/nardini/SOURCES.md``.
 
     Examples

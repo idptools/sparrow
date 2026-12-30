@@ -462,6 +462,13 @@ def test_ranked_clusters_by_index_and_unknown_name(gin_result):
         assignment.ranked_clusters("not-a-sequence")
 
 
+@pytest.mark.parametrize("n", [-3, 1.5, True, None])
+def test_ranked_clusters_refuses_a_number_it_cannot_list(gin_result, n):
+    # -3 used to list the nearest 27
+    with pytest.raises(SparrowException, match="n must be a whole number of clusters"):
+        assign_gin_clusters(gin_result).ranked_clusters(0, n=n)
+
+
 def test_assignment_requires_composition_block():
     patterning_only = nardini_vectors({"a": NOTEBOOK_IDR}, seed=1)
     assert not patterning_only.has_composition

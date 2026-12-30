@@ -1,16 +1,15 @@
 """Centralized loading of PARROT-trained networks for sparrow predictors.
 
-Historically every predictor (and ``batch_predict``) carried its own copy of the
-``torch.load`` + hyper-parameter-inference + ``BRNN`` construction code. This
-module consolidates that logic into a single :func:`load_parrot_network`
-function so individual predictors never have to touch ``torch.load`` directly.
+:func:`load_parrot_network` reads a network's file, works out its
+hyper-parameters and builds it, so individual predictors (and ``batch_predict``)
+never have to touch ``torch.load`` directly.
 
 The loader also absorbs the small ways in which the saved ``.pt`` files vary:
 
-* Some older networks (e.g. the DSSP and pscore networks) store every
+* Some networks (e.g. the DSSP and pscore networks) store every
   state-dict key with a leading ``"module."`` prefix (an artefact of
   ``DataParallel`` training). This prefix is stripped automatically *only* when
-  it is actually present, so newer prefix-free networks are unaffected.
+  it is actually present, so networks without it are unaffected.
 * Networks are either "many-to-one" (``BRNN_MtO``, a single value per sequence)
   or "many-to-many" (``BRNN_MtM``, a value per residue). The architecture is
   selected via the ``architecture`` argument.
@@ -20,8 +19,8 @@ weights, so sparrow has to be told the architecture and assumes one-hot input.
 A PARROT 2 file records its architecture (which need not be a BRNN), its
 hyperparameters, its task and its sequence encoding, so it is loaded by PARROT
 2's own ``Predictor``, which rebuilds exactly the network that was trained. Every
-network sparrow ships but ``plddt2`` was saved by PARROT 1 and takes the first path,
-unchanged; ``plddt2`` takes the second.
+network sparrow ships but ``plddt2`` was saved by PARROT 1 and takes the first path;
+``plddt2`` takes the second.
 
 sparrow itself requires only PARROT 1.7.7 or newer; PARROT 2 is needed only to
 load a network saved by it, and until it is released it is installed with

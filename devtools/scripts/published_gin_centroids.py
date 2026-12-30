@@ -1,6 +1,6 @@
 """Read and write the GIN centroids as they were published.
 
-The published centroids (Ruff et al. 2025) were fit to vectors that include one
+The published centroids (Ruff et al. 2026) were fit to vectors that include one
 incomplete patterning window per sequence, so they do not match the vectors sparrow
 computes. sparrow therefore does not ship them. They are kept in
 ``docs/gin_centroids``, which explains the difference, for two jobs only: they are the

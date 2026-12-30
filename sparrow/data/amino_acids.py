@@ -71,7 +71,7 @@ POLAR = ["Q", "N", "S", "T", "H", "G"]
 #: Polar residues as NARDINI+ counts them, cysteine included, where :data:`POLAR`
 #: does not. Both conventions are used in the literature, and the bundled NARDINI+
 #: backgrounds and GIN centroids are defined against this one, so the two sets are
-#: kept side by side. From Ruff KM, King MR, et al. (2025), the NARDINI+ / GIN
+#: kept side by side. From Ruff KM, King MR, et al. (2026), the NARDINI+ / GIN
 #: resource.
 NARDINI_POLAR = ["Q", "N", "S", "T", "G", "C", "H"]
 

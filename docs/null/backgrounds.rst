@@ -59,8 +59,9 @@ What a background can be
 Every sequence is upper-cased. A string on its own is always read as the path
 to a FASTA file, never as one sequence, so a background of one sequence is a
 list of one. ``fit`` raises :class:`~sparrow.sparrow_exceptions.SparrowException`
-if the path is not a file, if there are no sequences, or if an item is neither
-a string nor a ``Protein``.
+if the path is not a file, if there are no sequences, if an item is neither
+a string nor a ``Protein``, or if no sequence has a run of standard residues as
+long as the k-mers the model counts.
 
 .. code-block:: python
 
@@ -96,8 +97,8 @@ Nothing else is done to them - they are not dropped from the sequence, joining
 what is either side, or replaced - so a run of X in a background breaks it in
 two, as far as the counts are concerned.
 
-Fitting the yeast proteome, 6,067 proteins and 2.9 million residues, takes
-under 0.1 s for 4-mers. A fitted model can be used for as many sequences as you
+Fitting the yeast proteome, 6,067 proteins and 2.9 million residues, takes a
+fraction of a second. A fitted model can be used for as many sequences as you
 like, and fitting it again replaces what it learnt. A fitted model can also be
 pickled, but fitting is quick enough that it is usually simpler to fit again.
 

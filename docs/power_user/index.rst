@@ -5,8 +5,12 @@ Power-User APIs
 Underneath them are the functions and classes that do the calculating, and you
 can call those directly - when you want arrays rather than ``Protein`` objects,
 when you want an option a ``Protein`` method does not expose, or when you are
-building something of your own on top of sparrow. Everything here gives the
-same answers as the ``Protein`` it sits under, to the last bit.
+building something of your own on top of sparrow. ``Protein`` calls the same code,
+so the answers are the same too.
+
+The exception is the networks. Predictions made in a batch can differ from
+``Protein``'s in their last digits, and ``"rg"`` and ``"re"`` are not the networks
+``Protein`` uses by default (see :doc:`networks`).
 
 .. list-table::
    :header-rows: 1
@@ -28,9 +32,16 @@ same answers as the ``Protein`` it sits under, to the last bit.
        or a GPU, to pin a network version, or to use the network itself as a
        PyTorch module.
    * - :doc:`nardini`
-     - NARDINI+ over a proteome: building compositional backgrounds, choosing how
-       patterning is scored (``backend`` and ``null_method``), assigning GIN grammars
-       and judging the assignments, and clustering your own grammars.
+     - NARDINI+ for a set of sequences or a proteome: getting a background, computing
+       the vectors, and reading the numbers.
+   * - :doc:`nardini_patterning`
+     - To choose how NARDINI scores patterning (``backend`` and ``null_method``).
+   * - :doc:`nardini_gin`
+     - To assign sequences to the GIN clusters, judge the assignments, or build
+       clusters of your own.
+   * - :doc:`nardini_features`
+     - To know what each NARDINI+ feature is, or how sparrow differs from the original
+       implementations.
    * - :doc:`../gin_centroids/index`
      - To know why sparrow's GIN centroids are not the published ones, and how the
        two compare.
@@ -62,6 +73,9 @@ same answers as the ``Protein`` it sits under, to the last bit.
    patterning
    networks
    nardini
+   nardini_patterning
+   nardini_gin
+   nardini_features
    ../gin_centroids/index
    polymer_models
    annotations
@@ -78,8 +92,7 @@ same answers as the ``Protein`` it sits under, to the last bit.
   you want values computed once and cached.
 * Use the functions for explicit data flow - arrays in, arrays out - and when a
   ``Protein`` for each sequence would only be thrown away.
-* Mix them freely: they share one implementation of every calculation, so a
-  value is the same whichever you use.
+* Mix them freely, since they share one implementation of every calculation.
 
 Every function and class on these pages is documented in full in the
 :doc:`../api/index`.

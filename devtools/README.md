@@ -1,42 +1,29 @@
 # Development, testing, and deployment tools
 
-This directory contains a collection of tools for running Continuous Integration (CI) tests, 
-conda installation, and other development tools not directly related to the coding process.
+This directory contains the files Continuous Integration (CI) uses to test sparrow, and the scripts that made some of the data sparrow ships.
 
 
 ## Manifest
 
 ### Continuous Integration
 
-You should test your code, but do not feel compelled to use these specific programs. You also may not need Unix and 
-Windows testing if you only plan to deploy on specific platforms. These are just to help you get started.
+* `conda-envs/test_env.yaml`: the environment the tests run in.
+* `ci-constraints-py312.txt`: the versions of sparrow's dependencies the linting and type-checking job is pinned to.
+* `legacy-miniconda-setup/before_install.sh`: installs Miniconda for Travis-CI. The GitHub Actions workflow does not use it.
 
-The items in this directory have been left for legacy purposes since the change to GitHub Actions, 
-They will likely be removed in a future version.
+### Scripts
 
-* `legacy-miniconda-setup`: A preserved copy of a helper directory which made Linux and OSX based testing through [Travis-CI](https://about.travis-ci.com/) simpler
-  * `before_install.sh`: Pip/Miniconda pre-package installation script for Travis. No longer needed thanks to 
-    [GitHub Actions](https://docs.github.com/en/free-pro-team@latest/actions) and the [conda-incubator/setup-miniconda Action](https://github.com/conda-incubator/setup-miniconda)
-
-### Conda Environment:
-
-This directory contains the files to setup the Conda environment for testing purposes
-
-* `conda-envs`: directory containing the YAML file(s) which fully describe Conda Environments, their dependencies, and those dependency provenance's
-  * `test_env.yaml`: Simple test environment file with base dependencies. Channels are not specified here and therefore respect global Conda configuration
-  
-### Additional Scripts:
-
-This directory contains OS agnostic helper scripts which don't fall in any of the previous categories
-* `scripts`
-  * `create_conda_env.py`: Helper program for spinning up new conda environments based on a starter file with Python Version and Env. Name command-line options
-
+* `scripts/build_nardini_reference_data.py`: downloads the published GIN data - the per-species backgrounds and the cluster centroids - and writes the files sparrow uses.
+* `scripts/build_corrected_gin_reference.py`: refits the published centroids to sparrow's own vectors, which makes the two sets of centroids sparrow ships.
+* `scripts/published_gin_centroids.py`: reads the published centroids, for the other two.
+* `scripts/compare_gin_centroids.py`: makes the tables and figure that compare the published and refit centroids (`docs/gin_centroids`).
+* `scripts/create_conda_env.py`: makes a new conda environment from a YAML file, given a name and a version of Python.
 
 ## How to contribute changes
 - Clone the repository if you have write access to the main repo, fork the repository if you are a collaborator.
 - Make a new branch with `git checkout -b {your branch name}`
 - Make changes and test your code
-- Ensure that the test environment dependencies (`conda-envs`) line up with the build and deploy dependencies (`conda-recipe/meta.yaml`)
+- Ensure that the test environment dependencies (`conda-envs`) line up with sparrow's own (`pyproject.toml`)
 - Push the branch to the repo (either the main or your fork) with `git push -u origin {your branch name}`
   * Note that `origin` is the default name assigned to the remote, yours may be different
 - Make a PR on GitHub with your changes
@@ -48,5 +35,5 @@ This directory contains OS agnostic helper scripts which don't fall in any of th
 - [ ] Create the PR, referencing the issue
 - [ ] Debug the PR as needed until tests pass
 - [ ] Tag the final, debugged version 
-   *  `git tag -a X.Y.Z [latest pushed commit] && git push --follow-tags`
+   *  `git tag -a vX.Y.Z [latest pushed commit] && git push --follow-tags`
 - [ ] Get the PR merged in

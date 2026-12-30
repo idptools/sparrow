@@ -96,10 +96,6 @@ MINIMUM_LENGTH = {
     "patterning.bivariate_iwd_charged_weighted": patterning.CHARGE_IWD_WINDOW,
 } | {name: PROFILE_WINDOW for name in PROFILE_CALLS}
 
-#: Functions that read characters rather than residue codes, and so do not take
-#: an EncodedBatch.
-TAKES_CHARACTERS = {"patterning.shd"}
-
 #: Functions that depend only on composition, and so also accept ResidueCounts.
 TAKES_COUNTS = {name for name in CALLS if name.split(".")[0] in ("composition", "charge")} | {
     "patterning.sigma",
@@ -192,7 +188,7 @@ def test_counts_laid_out_column_by_column_give_the_same_answer(name):
     np.testing.assert_array_equal(CALLS[name](by_column), CALLS[name](counts))
 
 
-@pytest.mark.parametrize("name", sorted(set(CALLS) - TAKES_CHARACTERS))
+@pytest.mark.parametrize("name", sorted(CALLS))
 def test_an_encoded_batch_gives_the_same_answer(name):
     sequences = batch_for(name)
     np.testing.assert_array_equal(CALLS[name](encoding.encode_batch(sequences)), CALLS[name](sequences))

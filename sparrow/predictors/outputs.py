@@ -17,7 +17,7 @@ __all__ = [
 
 
 def softmax(v):
-    """Numerically-plain softmax over a 1D array (matches legacy behaviour)."""
+    """Numerically-plain softmax over a 1D array."""
     return (np.e**v) / np.sum(np.e**v)
 
 

@@ -20,12 +20,16 @@ Exceptions
 .. autoexception:: sparrow.sparrow_exceptions.CalculationException
    :no-inherited-members:
 
+The predictors have one of their own,
+:class:`~sparrow.predictors.batch_predictor.InvalidSequenceException`, for a sequence a
+network cannot read.
+
 Warnings
 --------
 
-The advisory warnings are not errors: the call still returns a usable result,
-and they flag a result you probably should not trust. They share a base class,
-so you can silence them as a group::
+A warning is not an error: the call still returns a result, but the warning tells you
+something you should know before using it. They share a base class, so you can silence
+them as a group::
 
     import warnings
     from sparrow.sparrow_exceptions import SparrowWarning

@@ -1,7 +1,8 @@
 """Exception types raised by sparrow.
 
-All sparrow-specific exceptions derive from :class:`SparrowException`, so
-``except SparrowException`` catches anything sparrow raises deliberately:
+All of sparrow's own exceptions derive from :class:`SparrowException`, so catching
+that catches nearly every error sparrow raises itself. (A few functions raise
+Python's own ``ValueError``, ``KeyError`` or ``TypeError`` instead.)
 
 .. code-block:: python
 
@@ -30,7 +31,7 @@ __all__ = [
 
 
 class SparrowException(Exception):
-    """Base class for every exception raised by sparrow."""
+    """Base class for sparrow's own exceptions."""
 
 
 class ProteinException(SparrowException):

@@ -63,7 +63,7 @@ for record in assignment.records():
 Two things to keep consistent, or the labels are meaningless:
 
 - **the same background.** Rebuild it from the same yeast IDR set (the notebook shows how), or save it alongside with `background.save(...)`. Scoring against a different background moves the compositional half of every vector.
-- **the same backend.** The reference records that it was built with `'nardini'`, and `assign_gin_clusters` refuses vectors computed with a different patterning statistic, since those are different quantities on different scales.
+- **the same backend and null method.** The reference records that it was built with `backend='nardini'` and `null_method='scramble'`, and `assign_gin_clusters` refuses vectors computed any other way, since those are on different scales. The example above reads both from the reference, so they always match.
 
 ## Choices worth revisiting
 
@@ -77,12 +77,12 @@ The cluster descriptions (`'high Frac Q, Q patches'`) are generated from each ce
 
 ## Documentation
 
-The full guide is in the sparrow docs under [NARDINI / NARDINI+](https://idptools-sparrow.readthedocs.io/en/latest/power_user/nardini.html); see "Building your own clusters" for the API this notebook uses, and `sparrow/nardini/architecture.md` if you are working on the module itself.
+The full guide is in the sparrow docs under [NARDINI / NARDINI+](https://idptools-sparrow.readthedocs.io/en/latest/power_user/nardini.html); see [Building your own clusters](https://idptools-sparrow.readthedocs.io/en/latest/power_user/nardini_gin.html#building-your-own-clusters) for the API this notebook uses, and `sparrow/nardini/architecture.md` if you are working on the module itself.
 
 ## Citation
 
 sparrow is an independent implementation, not the source of the method. Please cite:
 
 - **NARDINI** — Cohan, M. C., Shinn, M. K., Lalmansingh, J. M. & Pappu, R. V. Uncovering non-random binary patterns within sequences of intrinsically disordered proteins. *J. Mol. Biol.* (2022).
-- **GIN / NARDINI+** — Ruff, K. M. *et al.* Molecular grammars of predicted intrinsically disordered regions that span the human proteome. *Cell* (2025).
+- **GIN / NARDINI+** — Ruff, K. M. *et al.* Molecular grammars of predicted intrinsically disordered regions that span the human proteome. *Cell* 189, 323–342.e17 (2026).
 - **metapredict** — Emenecker, R. J., Griffith, D. & Holehouse, A. S. Metapredict: a fast, accurate, and easy-to-use predictor of consensus disorder and structure. *Biophys. J.* (2021).

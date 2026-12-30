@@ -196,9 +196,9 @@ class BaseNetworkPredictor:
 
         Each prediction is made by ``_from_raw``, as :meth:`predict` makes
         it, from the network's output for that sequence in a batch. That output
-        can differ from the output for the sequence alone by about 1e-7
-        relative, the precision of the networks' 32-bit arithmetic, because a
-        batch is summed in a different order. A network saved by PARROT 1 is
+        can differ from the output for the sequence alone in its last digits,
+        because the networks' 32-bit arithmetic is done in a different order in
+        a batch. A network saved by PARROT 1 is
         run by sparrow's batch harness and one saved by PARROT 2 by PARROT's
         ``Predictor.predict_batch``, which batches sequences of similar length
         together and masks the padding.

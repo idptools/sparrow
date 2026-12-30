@@ -10,8 +10,8 @@ with the same transform it uses for one sequence
 
 :func:`batch_predict` is the public function: it runs one of sparrow's networks
 by name (:data:`~sparrow.predictors.NETWORK_PREDICTORS`) over a dict or list of
-sequences or ``Protein`` objects. :func:`sparrow.batch` uses it for every
-network-backed value it is asked for.
+sequences or ``Protein`` objects. :func:`sparrow.batch` runs the same networks the
+same way, through each predictor's ``predict_many``.
 """
 
 # torch is mocked when the docs are built on Read the Docs, and a mock cannot be part
@@ -254,9 +254,8 @@ def run_network(
     the network's raw output for each sequence, in the shape the network gives
     it for that sequence alone, so each predictor turns it into a prediction
     with the transform it uses for one sequence. The output can differ from the
-    output for the sequence alone by about 1e-7 relative, the precision of the
-    networks' 32-bit arithmetic, because a batch is summed in a different
-    order.
+    output for the sequence alone in its last digits, because the networks' 32-bit
+    arithmetic is done in a different order in a batch.
 
     Parameters
     ----------
@@ -640,7 +639,7 @@ def __short_seq_fix(
     Helper function that deals with datasets when we want to predict Re and Rg.
 
     The standard 'rg' and 're' networks perform poorly on short sequences. Here short
-    is defined as less than the value set in sparrow.data.config.MIN_LENGTH_ALBATROSS_RE_RG,
+    is defined as less than the value set in sparrow.data.configs.MIN_LENGTH_ALBATROSS_RE_RG,
     which at the time of writing is 35 residues (i.e. pretty damn short).
 
     This function scans through all the passed sequences and divides the input dictionary
@@ -657,8 +656,7 @@ def __short_seq_fix(
         strings or sparrow.protein.Protein objects.
 
     batch_size : int
-        The batch size to use for network forward pass.
-        This should be <= the batch size used during training.
+        How many sequences are run at once.
 
     network : str
         Must be either 'rg' or 're'
@@ -678,7 +676,7 @@ def __short_seq_fix(
         a dictionary where keys are unique sequences and values are the
         prediction. This is in contrast to the default return which is a
         dictionary where keys are unique indices matching the input dictionary
-        are values are a tuple of sequence and prediction. Default = False.
+        and values are a list of the sequence and its prediction. Default = False.
 
     show_progress_bar : bool
         Flag which, if set to True, means a progress bar is printed as
@@ -688,7 +686,8 @@ def __short_seq_fix(
     Returns
     -------
     dict
-        sequence, value(s) mapping for the requested predictor.
+        ``{key: [sequence, prediction]}`` or, with ``return_seq2prediction``,
+        ``{sequence: prediction}``.
 
     """
 
@@ -856,13 +855,13 @@ def batch_predict(
     and sequence to the new prediction.
 
     If return_seq2prediction is True, then the return dictionary
-    useses sequences as keys and predictions as values. This can
+    uses sequences as keys and predictions as values. This can
     sometimes be an ideal return type, but makes mapping between
     sequence and index (if an input dictionary was passed) tricky.
 
-    The order of the return dictionaries is guarenteed to match
+    The order of the return dictionaries is guaranteed to match
     the order of the input dictionary and list if possible; i.e.
-    if return_seq2prediction=False then the orders are guarenteed,
+    if return_seq2prediction=False then the orders are guaranteed,
     while if return_seq2prediction=True then if there are duplicate
     sequences these only preserve the first appearance of the
     sequence.
@@ -884,8 +883,9 @@ def batch_predict(
 
     Each prediction is what the network's predictor makes for one sequence,
     from the network's output for that sequence in a batch, which can differ
-    from its output for the sequence alone by about 1e-7 relative, the
-    precision of the networks' 32-bit arithmetic.
+    from its output for the sequence alone in its last digits (by less than about
+    1e-6 relative for the ALBATROSS networks), because the networks' 32-bit
+    arithmetic is done in a different order.
 
     Parameters
     ----------
@@ -906,7 +906,7 @@ def batch_predict(
         * ``"asphericity"``, ``"prefactor"``, ``"scaling_exponent"``
         * ``"dssp"`` - the probability of helix, extended and coil at each
           residue, an array of shape ``(len(sequence), 3)``
-        * ``"transmembrane"`` - the predicted class of each residue
+        * ``"transmembrane"`` - 1 in a predicted transmembrane region, else 0
         * ``"mitochondrial_targeting"`` - 1 in a predicted targeting
           sequence, else 0; only the first 168 residues are predicted
         * ``"nes"``, ``"nls"``, ``"tad"`` - the probability that each residue
@@ -925,9 +925,8 @@ def batch_predict(
         apply their thresholds.
 
     batch_size : int
-        The batch size to use for network forward pass.
-        This should be <= the batch size used during training.
-        Default = 32.
+        How many sequences are run at once. Larger batches are usually faster on
+        a GPU, if it has the memory. Default = 32.
 
     version : int, str or None, optional
         Network version, by default None, the network's default (2 for the
@@ -941,29 +940,26 @@ def batch_predict(
         the sequences. Must be one of the following:
 
         'default' - Selects either of the following two algorithms,
-                    prefering pad-n-pack if verison of torch allows
+                    preferring pad-n-pack if the version of torch allows
 
         'size-collect' - Break sequences into groups where all
                          sequences within a group are the same
                          size, and then pass these grouped sequences
                          into the device. This is available in all
-                         versions of torch, and gives the best performance
-                         for very large sequence sets or sets where there
-                         are many sequences of the same length.
+                         versions of torch, and suits sets with many
+                         sequences of the same length.
 
         'pad-n-pack' - Pad each mixed-length batch to its longest member and
                        use pack_padded_sequence so the padding does not affect
-                       the result. Only available in PyTorch 1.11.0+. Provides
-                       true mixed-length batching and is typically much faster
-                       when sequence lengths vary; it is the default on modern
-                       PyTorch.
+                       the result. Only available in PyTorch 1.11.0+, where it
+                       is the default. Usually faster when sequence lengths vary.
 
     return_seq2prediction : bool
         Flag which, if set to true, means the return from this function is
         a dictionary where keys are unique sequences and values are the
         prediction. This is in contrast to the default return which is a
         dictionary where keys are unique indices matching the input dictionary
-        are values are a tuple of sequence and prediction. Default = False.
+        and values are a list of the sequence and its prediction. Default = False.
 
     show_progress_bar : bool
         Flag which, if set to True, means a progress bar is printed as
@@ -988,7 +984,8 @@ def batch_predict(
     Returns
     -------
     dict
-        sequence, value(s) mapping for the requested predictor.
+        ``{key: [sequence, prediction]}`` or, with ``return_seq2prediction``,
+        ``{sequence: prediction}``.
 
     Raises
     ------

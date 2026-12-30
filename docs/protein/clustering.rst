@@ -35,16 +35,18 @@ Clustering (IWD)
 
 The inverse weighted distance is built from the inverse of the separations
 between the target residues, so it is high when they sit close together and low
-when they are spread out. ``compute_iwd`` takes any residues. The charge-weighted
-versions use the local net charge per residue, over a window of 8:
-``compute_iwd_charged_weighted`` weights each residue of one sign by the
-magnitude of the local NCPR at its position, and a residue whose local NCPR has
-the opposite sign contributes nothing; ``compute_bivariate_iwd_charged_weighted``
-divides the difference in local NCPR between each pair of oppositely charged
-residues by their separation, and divides the sum over every pair by the number
-of negative residues. It is high when blocks of opposite charge lie close
-together, and near 0 when the two signs are well mixed, because the local net
-charge then cancels.
+when they are spread out. ``compute_iwd`` takes any residues.
+Two charge-weighted versions use the local net charge per residue (NCPR), over a
+window of 8 residues, so they need a sequence of at least 8:
+
+* ``compute_iwd_charged_weighted`` weights each residue of one sign by the
+  magnitude of the local NCPR at its position. A residue whose local NCPR has the
+  opposite sign contributes nothing.
+* ``compute_bivariate_iwd_charged_weighted`` divides the difference in local NCPR
+  between each pair of oppositely charged residues by their separation, adds these
+  up over every pair, and divides by the number of negative residues. It is high
+  when blocks of opposite charge lie close together, and near 0 when the two signs
+  are well mixed, because the local net charge then cancels.
 
 Patches
 -------

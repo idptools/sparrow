@@ -44,7 +44,7 @@ Kandel D, Matias Y, Unger R, Winkler P (1996) Shuffling biological sequences.
 Wilson DB (1996) Generating random spanning trees more quickly than the cover
 time. *Proc 28th ACM Symp Theory Comput* 296-303.
 
-Jiang M, Anderson J, Gillespie J, Mayo M (2008) uShuffle: a useful tool for
+Jiang M, Anderson J, Gillespie J, Mayne M (2008) uShuffle: a useful tool for
 shuffling biological sequences while preserving the k-let counts. *BMC
 Bioinformatics* 9:192.
 """
@@ -81,9 +81,9 @@ class KletShuffle(NullModel):
 
     Notes
     -----
-    A short sequence, or one with few distinct k-lets, may have few other
-    sequences with the same k-lets, and then a null is often the sequence
-    itself. ``KletShuffle(k=2)`` can only give ``"MKMKM"`` back unchanged,
+    A short sequence, or one in which few (k-1)-lets come more than once, may
+    have few other sequences with the same k-lets, and then a null is often the
+    sequence itself. ``KletShuffle(k=2)`` can only give ``"MKMKM"`` back unchanged,
     for instance.
 
     Examples

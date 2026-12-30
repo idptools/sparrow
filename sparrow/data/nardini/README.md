@@ -1,6 +1,6 @@
 # NARDINI+ reference data (`nardini`)
 
-The reference data `sparrow.nardini` scores sequences against: the GIN cluster centroids that sort an IDR into one of 30 molecular grammars, and the per-species compositional backgrounds that turn its compositional features into z-scores. All of it comes from the GIN resource of Ruff et al. (*Cell* 2025), under its MIT licence, and must be cited if you use it. The backgrounds are unchanged; the centroids are refit to match the vectors sparrow computes, and `docs/gin_centroids` in the repository compares them with the published ones. [`SOURCES.md`](SOURCES.md) gives the full provenance, licence, citations and how to regenerate each file, and [`LICENSE-GIN`](LICENSE-GIN) is the licence.
+The reference data `sparrow.nardini` scores sequences against: the GIN cluster centroids that sort an IDR into one of 30 molecular grammars, and the per-species compositional backgrounds that turn its compositional features into z-scores. All of it comes from the GIN resource of Ruff et al. (*Cell* 2026), under its MIT licence, and must be cited if you use it. The backgrounds are unchanged; the centroids are refit to match the vectors sparrow computes, and `docs/gin_centroids` in the repository compares them with the published ones. [`SOURCES.md`](SOURCES.md) gives the full provenance, licence, citations and how to regenerate each file, and [`LICENSE-GIN`](LICENSE-GIN) is the licence.
 
 ## Files
 

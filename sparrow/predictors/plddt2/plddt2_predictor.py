@@ -41,8 +41,7 @@ class PLDDT2Predictor(BaseNetworkPredictor):
         Returns
         -------
         numpy.ndarray
-            The predicted pLDDT of each residue (0 to 100), as
-            :meth:`_from_raw` makes it.
+            The predicted pLDDT of each residue (0 to 100).
         """
         return self.predict(seq)
 

@@ -119,10 +119,11 @@ tall as its tracks, each the height it was made with, in inches
 (``height_in``, or ``row_height_in`` for each row of a grid), or taller if its
 labels need it; a sequence track is as tall as its region with the most lines.
 The space for the labels is measured, so none is cut off, and the track labels
-line up in one column. The one thing that can still run off the edge is a
-protein's name that is longer than the figure is wide.
+line up in one column. The only text that can still run off the edge is a protein's
+name, or the label of a domain or site, that is longer than the figure is wide.
 
-Every label is in Arial, at ``font_size_pt`` (6 point by default), with black
+Every label is in Arial (or DejaVu Sans, if Arial is not installed), at
+``font_size_pt`` (6 point by default) unless its track sets a size of its own, with black
 lines and no grid; the sequence is written in DejaVu Sans Mono, which is
 monospaced and ships with matplotlib. These settings apply only while the
 figure is drawn and saved, so the rest of your session is untouched. It works
@@ -136,9 +137,9 @@ Saving
 ------
 
 Save with :func:`~sparrow.visualize.proteinvis.save_figure` rather than
-``figure.savefig``. matplotlib decides how to save text when it saves, and
-unless your own settings say otherwise it saves a PDF's text as shapes, which
-Illustrator cannot edit. ``save_figure`` saves it as text, and takes anything
+``figure.savefig``. matplotlib decides how to save text when it saves, and unless your
+own settings say otherwise it does so in ways that Illustrator cannot edit as text.
+``save_figure`` saves it as text, and takes anything
 ``savefig`` does:
 
 .. code-block:: python

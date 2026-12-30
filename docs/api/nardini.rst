@@ -5,9 +5,9 @@
    :no-members:
    :no-inherited-members:
 
-Everything below can also be imported from :mod:`sparrow.nardini` itself, which
-re-exports the public functions, classes and constants of its submodules.
-:doc:`../power_user/nardini` explains them and shows them in use, and
+The main functions, classes and constants can also be imported from
+:mod:`sparrow.nardini` itself; the rest are imported from the submodule they are listed
+under. :doc:`../power_user/nardini` explains them and shows them in use, and
 :doc:`../protein/nardini` covers ``Protein.nardini``.
 
 The ``Protein.nardini`` accessor
@@ -100,14 +100,16 @@ Patterning
 
 .. automodule:: sparrow.nardini.patterning
    :members: patterning_zscores, patterning_values, resolve_backend,
-             encode_types, type_fractions, PATTERNING_BACKENDS
+             resolve_null_method, encode_types, type_fractions,
+             PATTERNING_BACKENDS, NULL_METHODS, DEFAULT_BACKEND,
+             DEFAULT_BLOB_SIZE, DEFAULT_MIN_FRACTION, DEFAULT_NUM_SCRAMBLES
 
 Composition
 -----------
 
 .. automodule:: sparrow.nardini.composition
    :members: composition_values, composition_matrix, composition_feature_names,
-             PATCH_INTERRUPTION, PATCH_MIN_TARGET_COUNT, PATCH_RESIDUES,
+             COMPOSITION_FEATURE_NAMES, PATCH_INTERRUPTION, PATCH_MIN_TARGET_COUNT, PATCH_RESIDUES,
              RG_PATCH_RESIDUES, RG_MOTIF, RG_MIN_ADJACENT_PAIRS
 
 Clustering
@@ -115,7 +117,7 @@ Clustering
 
 .. automodule:: sparrow.nardini.clustering
    :members: build_gin_reference, compare_gin_references, describe_centroid,
-             MIN_SEQUENCES_PER_CLUSTER, DEFAULT_NUM_CLUSTERS
+             MIN_SEQUENCES_PER_CLUSTER, DEFAULT_NUM_CLUSTERS, DEFAULT_NUM_INIT
 
 Parallel computation
 --------------------
@@ -134,7 +136,8 @@ Residue groupings
 -----------------
 
 .. automodule:: sparrow.nardini.groups
-   :members: resolve_typeset, type_names, patterning_feature_names
+   :members: resolve_typeset, type_names, patterning_feature_names,
+             TYPES_8, TYPES_9, DEFAULT_TYPESET
 
 Warnings
 --------

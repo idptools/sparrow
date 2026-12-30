@@ -34,7 +34,7 @@ How to read an entry
            {"charge_at_pH": {"pH": 6.0}},                      # a method, with arguments
            {"low_complexity_domains": {"residue_selector": "Q"}},  # a required argument
            "predictor.radius_of_gyration",                     # an accessor's method, with its defaults
-           {"nardini.vector": {"seed": 42}},
+           {"nardini.vector": {"background": "yeast"}},
        ],
    )
 

@@ -18,10 +18,12 @@ predictor you never use costs nothing.
    p.predictor.serine_phosphorylation()   # 1 for each predicted phosphoserine
 
 Every prediction method but the three DSSP methods takes ``recompute=True``,
-to make the prediction again rather than return the cached one. For many sequences, :func:`sparrow.batch`
-makes these predictions for the whole batch at once, which is many times
-faster (:doc:`../batch/index`); :doc:`../power_user/networks` covers running
-the networks directly, on the CPU or a GPU, and choosing a network version.
+to make the prediction again rather than return the cached one.
+
+For many sequences, :func:`sparrow.batch` makes these predictions for the whole
+batch at once, which is usually faster (:doc:`../batch/index`).
+:doc:`../power_user/networks` covers running the networks directly, on the CPU or
+a GPU, and choosing a network version.
 
 Disorder and secondary structure
 --------------------------------
@@ -35,7 +37,7 @@ Disorder and secondary structure
    p.predictor.pLDDT()                    # predicted AlphaFold2 confidence, 0-100 (metapredict)
    p.predictor.pLDDT2()                   # the same, from sparrow's own pLDDT network
 
-   p.predictor.dssp_helicity()            # 1/0 for each residue, from DSSP-trained networks
+   p.predictor.dssp_helicity()            # 1/0 for each residue, from a DSSP-trained network
    p.predictor.dssp_extended(mode="probability")
    p.predictor.dssp_coil(mode="both")     # (classes, probabilities)
 
@@ -47,7 +49,7 @@ a threshold on each residue's score; ``binary_disorder`` exposes its options.
 ``pLDDT2`` predicts the same AlphaFold2 confidence, on the same 0-100 scale,
 with a network of sparrow's own: a bidirectional LSTM trained with PARROT 2 on
 1.86 million AlphaFold2 structures, whose per-residue error on held-out
-proteins is about a quarter lower than metapredict's (RMSE 15.8 against 20.2
+proteins is about a fifth lower than metapredict's (RMSE 15.8 against 20.2
 pLDDT). Loading it needs PARROT 2. ``sparrow/data/networks/plddt2/README.md``
 describes the network and how it was trained.
 
@@ -95,6 +97,12 @@ Modification, localization and phase behavior
    p.predictor.transmembrane_regions()      # 1 for each transmembrane residue
    p.predictor.mitochondrial_targeting_sequence()   # 1 for each residue of an N-terminal MTS
    p.predictor.pscore()                     # phase-separation propensity, divided by 6 and clipped to 0-1
+
+The phosphorylation methods call sites from the per-residue probabilities. Wherever
+the probability is at least 0.6, every serine (or threonine, or tyrosine) within four
+residues is called, so a site can be called although its own probability is lower.
+Calling sites needs a sequence of at least 9 residues; ``raw_values=True`` gives the
+probabilities themselves for any length.
 
 Reference
 ---------

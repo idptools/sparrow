@@ -14,9 +14,12 @@ networks over a whole set of sequences in batched forward passes - the
 ALBATROSS polymer-dimension networks, which give one value per sequence, and the
 per-residue networks for secondary structure, transmembrane regions,
 mitochondrial targeting, localization signals, transactivation domains, PScore,
-phosphorylation and AlphaFold2's pLDDT. For large collections this is substantially faster than
-constructing one ``Protein`` per sequence and calling its ``predictor``: over 300
-yeast proteins, 7 to 16 times faster for each network.
+phosphorylation and AlphaFold2's pLDDT.
+
+How much faster that is than one sequence at a time depends on the sequences and the
+computer. It helps most with many short sequences, and on an NVIDIA GPU. On the CPU of an
+eight-core desktop, 1,000 human IDRs ran about three times faster in a batch, while
+full-length proteins ran at about the same speed either way.
 
 To get ``Protein`` objects with these predictions already made, use
 :func:`sparrow.batch` (:doc:`../batch/index`), which runs the same networks the
@@ -33,7 +36,7 @@ metapredict's own batches.
        "p3": "QQQQQQAASSSSTTTTQQQQQ",
    }
 
-   results = batch_predict(sequences, network="rg", batch_size=64)
+   results = batch_predict(sequences, network="scaled_rg", batch_size=64)
    #   {"p1": ["MEEEKKKKSSSTTTDDD", 10.44...], "p2": [...], "p3": [...]}
 
    helix = batch_predict(sequences, network="dssp")
@@ -69,7 +72,7 @@ Each network's prediction is what its predictor makes for one sequence. The
      - ``dssp_helicity()``, ``dssp_extended()`` and ``dssp_coil()``, which
        classify one column each
    * - ``"transmembrane"``
-     - The predicted class of each residue
+     - 1 for each residue in a predicted transmembrane region, else 0
      - ``transmembrane_regions()``
    * - ``"mitochondrial_targeting"``
      - 1 for each residue in a predicted targeting sequence, else 0; only the
@@ -89,7 +92,8 @@ Each network's prediction is what its predictor makes for one sequence. The
      - The probability that each residue is phosphorylated
      - ``serine_phosphorylation()`` and its relatives, which apply a threshold
    * - ``"plddt2"``
-     - The pLDDT AlphaFold2 would give each residue, 0-100
+     - The pLDDT AlphaFold2 would give each residue, 0-100. This network needs
+       PARROT 2 (see :doc:`../overview/installation`)
      - ``pLDDT2()``
 
 For sequences of 35 residues or more, ``"rg"`` and ``"re"`` run the networks
@@ -121,24 +125,25 @@ summed in a different order than one sequence alone. Over 300 yeast proteins
 Inputs and outputs
 ^^^^^^^^^^^^^^^^^^
 
-* **Input** -- a ``dict`` (keys preserved in the output) or a ``list`` (mapped to
+* **Input** - a ``dict`` (keys preserved in the output) or a ``list`` (mapped to
   0-based integer keys ``0..n-1``). Values may be sequence strings or
   :class:`sparrow.protein.Protein` objects, but they must be all one or all the
-  other -- a mixture raises a ``SparrowException``. So does an empty sequence or
+  other - a mixture raises a ``SparrowException``. So does an empty sequence or
   one with a non-standard residue, with an error that names the keys at fault,
-  and nothing is run.
-* **Output (default)** -- a ``dict`` mapping each input key to
+  and nothing is run. (``"mitochondrial_targeting"`` checks only the first 168
+  residues, which are all it reads.)
+* **Output (default)** - a ``dict`` mapping each input key to
   ``[sequence, prediction]``.
-* **Output (``return_seq2prediction=True``)** -- a ``dict`` mapping each unique
+* **Output (``return_seq2prediction=True``)** - a ``dict`` mapping each unique
   sequence directly to its prediction. Note that duplicate sequences collapse
   into a single key here, so this mode loses the key/sequence mapping; use the
   default if you need it.
-* **Order** -- the returned dictionary preserves input order.
+* **Order** - the returned dictionary preserves input order.
 
 .. code-block:: python
 
    # sequence -> prediction
-   seq2rg = batch_predict(sequences, network="rg", return_seq2prediction=True)
+   seq2rg = batch_predict(sequences, network="scaled_rg", return_seq2prediction=True)
 
    # list input -> integer-keyed output
    from_list = batch_predict(["MEEEKKKKSSSTTTDDD", "QQQQQQAASSSSTTTTQQQQQ"], network="asphericity")
@@ -146,15 +151,13 @@ Inputs and outputs
 Key options
 ^^^^^^^^^^^
 
-* ``network`` -- which network to run (see the table above). Required.
-* ``batch_size`` -- forward-pass batch size (default 32). Larger values are
-  faster on GPU; results depend on it only at the networks' 32-bit precision
-  (1.4e-7 relative at most, between batch sizes 8 and 64). Should be no larger than
-  the batch size used during training.
-* ``version`` -- network version (default None, each network's own default; 2,
-  released May 21st 2023, for the ALBATROSS networks). Version 1 weights also
-  ship with sparrow for reproducing older results.
-* ``device`` -- where to run the network, the same choice PARROT's ``Predictor``
+* ``network`` - which network to run (see the table above). Required.
+* ``batch_size`` - how many sequences are run at once (default 32). Larger batches are
+  usually faster on a GPU, if it has the memory. Predictions depend on it only in their
+  last digits, as above.
+* ``version`` - network version (default None, each network's own default; 2,
+  for the ALBATROSS networks). The table below lists the versions sparrow ships.
+* ``device`` - where to run the network, the same choice PARROT's ``Predictor``
   takes: ``"auto"`` (the default), ``"cpu"``, ``"cuda"`` or ``"mps"``, or a
   device as torch names it, such as ``"cuda:1"``. ``"auto"`` runs on an NVIDIA
   GPU where there is one and on the CPU otherwise; it never chooses an
@@ -163,21 +166,21 @@ Key options
   error, not a silent fall back to the CPU. ``prepare_model``, ``predict_many``
   and :func:`sparrow.batch` take it too, and the predictor classes take it as
   their ``device``.
-* ``gpuid`` -- which NVIDIA GPU to run on (default None, the current one), as
+* ``gpuid`` - which NVIDIA GPU to run on (default None, the current one), as
   PARROT's ``gpu_id`` chooses. With ``device="auto"`` it is used only where CUDA
   is available, so code written for a GPU runs unchanged on a laptop; with
   ``"cpu"`` or ``"mps"`` it is an error.
-* ``batch_algorithm`` -- ``"default"`` (recommended) selects ``"pad-n-pack"`` on
+* ``batch_algorithm`` - ``"default"`` (recommended) selects ``"pad-n-pack"`` on
   PyTorch 1.11+, which batches mixed-length sequences together via
   ``pack_padded_sequence``, and falls back to ``"size-collect"`` on older
   versions. ``"size-collect"`` groups equal-length sequences instead. Both give
   the same values, to the precision above. Requesting ``"pad-n-pack"`` explicitly
   on PyTorch older than 1.11 raises a ``SparrowException``.
-* ``return_seq2prediction`` -- switch the return shape (see above). Default
+* ``return_seq2prediction`` - switch the return shape (see above). Default
   ``False``.
-* ``show_progress_bar`` -- print a ``tqdm`` progress bar as batches complete.
+* ``show_progress_bar`` - print a ``tqdm`` progress bar as batches complete.
   Default ``True``.
-* ``safe`` -- for ``rg``/``re``, automatically routes sequences shorter than
+* ``safe`` - for ``rg``/``re``, automatically routes sequences shorter than
   ``sparrow.data.configs.MIN_LENGTH_ALBATROSS_RE_RG`` (35 residues) to the
   corresponding scaled network, which is substantially more accurate there. Leave
   this ``True`` (the default) unless you have a specific reason not to. Has no
@@ -204,9 +207,8 @@ sequences with one in a single call:
 
    predict_many("dssp", ["MEEEKKKKSSSTTTDDD", "GRGRGGYGGRGGYGGSRGGYGG"], device="cpu")
 
-Every network's predictor uses its newest version by default, and the older
-versions sparrow ships can be asked for by number, to reproduce earlier
-results:
+Every network's predictor uses its newest version by default, and any other
+version sparrow ships can be asked for by number:
 
 .. code-block:: python
 
@@ -235,7 +237,7 @@ results:
    * - ``scaling_exponent``
      - ``ScalingExponentPredictor``
      - 2
-     - 1, 1.5, 2
+     - 1, 2, and 1.5, which was never validated and should not be used
    * - ``dssp``
      - ``DSSPPredictor``
      - 2
@@ -264,7 +266,7 @@ results:
      - 1
 
 Each class lives in its own module under :mod:`sparrow.predictors`, listed in
-:doc:`../api/predictors`, and :data:`~sparrow.predictors.NETWORK_PREDICTORS`
+:doc:`../api/predictor_networks`, and :data:`~sparrow.predictors.NETWORK_PREDICTORS`
 maps each network's name to its class. The predictor classes are loaded onto
 the CPU unless you pass ``device``.
 
@@ -307,23 +309,22 @@ turns that into its prediction, the same way it does for one sequence, so a
 prediction is made identically alone or in a batch apart from the arithmetic
 above.
 
-* A network saved by PARROT 1 (every network sparrow ships but ``plddt2``) is run by sparrow's
-  batch harness, :func:`~sparrow.predictors.batch_predictor.run_network`, which
+* A network saved by PARROT 1 (every network sparrow ships but ``plddt2``) is run by
+  sparrow's batch harness, :func:`~sparrow.predictors.batch_predictor.run_network`, which
   runs a many-to-one network, with one value per sequence, or a many-to-many
   one, with one per residue, over a list of sequences, and returns each
   sequence's raw output in the shape the network gives it for that sequence
   alone. ``pad-n-pack`` (the default) pads each batch to its longest member and
-  packs it, so the LSTM runs over each sequence's own residues: the network's
-  forward pass, on packed input. It is typically several times faster than
-  ``size-collect`` on sequence sets with varied lengths, and equal when all
-  lengths match. Inference runs under ``torch.no_grad()`` in evaluation mode,
+  packs it, so the LSTM runs over each sequence's own residues only. It is usually
+  faster than ``size-collect`` on sequences of different lengths, which that has to
+  run in many small batches. Inference runs under ``torch.no_grad()`` in evaluation mode,
   and on an NVIDIA GPU in full float32 precision
   (:func:`~sparrow.predictors.devices.full_float32_precision`), as PARROT 2 runs
   its networks: PyTorch otherwise lets cuDNN compute the LSTM in TF32, which
   PARROT measured moving predictions up to ~1e-2 from the CPU's, against ~1e-4
   in full precision.
-* A network saved by PARROT 2 (``plddt2``) is run by PARROT's own ``Predictor.predict_batch``,
-  which batches sequences of similar length together and masks the padding, and
+* A network saved by PARROT 2 (``plddt2``) is run by PARROT's own
+  ``Predictor.predict_batch``, which batches sequences of similar length together and masks the padding, and
   returns each sequence's prediction as PARROT makes it alone, to the same 32-bit
   precision. PARROT batches these networks its own way, so ``batch_algorithm``
   does not apply to them.
@@ -334,5 +335,6 @@ Reference
 :func:`~sparrow.predictors.batch_predictor.batch_predict`,
 :func:`~sparrow.predictors.batch_predictor.predict_many`,
 :func:`~sparrow.predictors.batch_predictor.prepare_model`,
-:func:`~sparrow.predictors.batch_predictor.run_network`, the devices module
-and every predictor class are documented in full in :doc:`../api/predictors`.
+:func:`~sparrow.predictors.batch_predictor.run_network` and the devices module
+are documented in full in :doc:`../api/predictors`, and every predictor class in
+:doc:`../api/predictor_networks`.

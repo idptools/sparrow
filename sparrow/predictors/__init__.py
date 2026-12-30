@@ -1,29 +1,8 @@
-## For adding a new predictor, please see the documentation in
-#
-#
-#
-# New predictor functions must have the following pattern
-#
-# 1. Simple all lower_case name separated by underscores that defines the
-#    name of the thing being predicted. Do not include 'scores' or 'values' or
-#    anything like that. The SPARROW team reserves the right to change the
-#    public-facing predictor name if it will be confusing or overlap with existing
-#    or planned future features.
-#
-# 2. It should be callable without any arguments, and use the Predictors.__protein
-#    object to obtain sequence information OR other sequence information (e.g.
-#    information from other predictors). In this way, a predictor can in fact make
-#    use of predictions made by other predictors for hierachical or complex predictions.
-#
-# 3. Ideally, once a prediction has been computed once it should be saved within the
-#    self.__precomputed dictionary using key that matches the function name. The goal
-#    here is that if we had some really expensive predictor, this memoization means we
-#    only need to compute once. This is not strictly required, but if at all possible
-#    we recommend this.
-#
-# 4. If the predicted value is saved in the self.__precomputed dictionary
-#
-#
+"""sparrow's deep-learning predictors, and :class:`Predictor`, which is ``Protein.predictor``.
+
+The documentation's guide to adding a predictor (``docs/adding_a_predictor.rst``) says what
+a new one needs.
+"""
 
 import functools
 import importlib
@@ -828,7 +807,7 @@ class Predictor:
         Returns per-residue binary classification for if a residue is
         predicted to be in an IDR (1) or not 0. Note this uses metapredict's
         disorder domain prediction which is more sophisticated than just
-        taking the binary classification of each
+        applying a threshold to each residue's score.
 
         Parameters
         --------------
@@ -1007,8 +986,8 @@ class Predictor:
             0.35*disorder_threshold and gaps < 20 are evaluated with a threshold
             of 0.25*disorder_threshold. These two lengthscales were decided based on
             the fact that coiled-coiled regions (which are IDRs in isolation) often
-            show up with reduced apparent disorder within IDRs, and but can be as
-            short as 20-30 residues. The folded_domain_threshold is used based on
+            show up with reduced apparent disorder within IDRs, but can be as
+            short as 20-30 residues. minimum_folded_domain is used based on
             the idea that it allows a 'shortest reasonable' folded domain to be
             identified. Default = 50.
 
@@ -1017,17 +996,15 @@ class Predictor:
             scenario in which you have two groups of disordered residues separated
             by a 'gap' of un-disordered residues. In general large gap sizes will
             favour larger contiguous IDRs. It's worth noting that gap_closure
-            becomes relevant only when minimum_region_size becomes very small
-            (i.e. < 5)  because  really gaps emerge when the smoothed disorder
+            becomes relevant only when minimum_IDR_size becomes very small
+            (i.e. < 5) because really gaps emerge when the smoothed disorder
             fit is "noisy", but when smoothed gaps are increasingly rare.
             Default = 10.
 
         override_folded_domain_minsize : bool
-            DEPRECATED and ignored. Current versions of metapredict's
-            ``predict_disorder_domains()`` no longer expose this option, so
-            passing it has no effect on the returned classification. Setting it
-            to anything other than False raises a ``DeprecationWarning``. It will
-            be removed in a future release. Default = False.
+            Ignored: metapredict's ``predict_disorder_domains()`` has no such
+            option. Setting it to anything other than False gives a
+            ``DeprecationWarning``. Default = False.
 
 
         Returns
@@ -1150,7 +1127,11 @@ class Predictor:
     #
     def serine_phosphorylation(self, recompute=False, raw_values=False, return_sites_only=False):
         """
-        Function for predicting serine phosphorylation from sequence
+        Function for predicting serine phosphorylation from sequence.
+
+        Every serine within four residues of a position whose probability is at
+        least 0.6 is called as a site. Calling sites needs a sequence of at least
+        9 residues; the raw probabilities do not.
 
         Parameters
         --------------
@@ -1167,7 +1148,8 @@ class Predictor:
 
         return_sites_only : bool
             Flag which, if set to true, means the function returns a list of sites
-            (using 0 indexing) instead of a residue mask
+            (using 0 indexing) instead of a residue mask. Cannot be combined
+            with raw_values.
 
         Returns
         ------------
@@ -1190,7 +1172,11 @@ class Predictor:
     #
     def threonine_phosphorylation(self, recompute=False, raw_values=False, return_sites_only=False):
         """
-        Function for predicting threonine phosphorylation from sequence
+        Function for predicting threonine phosphorylation from sequence.
+
+        Every threonine within four residues of a position whose probability is at
+        least 0.6 is called as a site. Calling sites needs a sequence of at least
+        9 residues; the raw probabilities do not.
 
         Parameters
         --------------
@@ -1207,7 +1193,8 @@ class Predictor:
 
         return_sites_only : bool
             Flag which, if set to true, means the function returns a list of sites
-            (using 0 indexing) instead of a residue mask
+            (using 0 indexing) instead of a residue mask. Cannot be combined
+            with raw_values.
 
         Returns
         ------------
@@ -1230,7 +1217,11 @@ class Predictor:
     #
     def tyrosine_phosphorylation(self, recompute=False, raw_values=False, return_sites_only=False):
         """
-        Function for predicting tyrosine phosphorylation from sequence
+        Function for predicting tyrosine phosphorylation from sequence.
+
+        Every tyrosine within four residues of a position whose probability is at
+        least 0.6 is called as a site. Calling sites needs a sequence of at least
+        9 residues; the raw probabilities do not.
 
         Parameters
         --------------
@@ -1247,7 +1238,8 @@ class Predictor:
 
         return_sites_only : bool
             Flag which, if set to true, means the function returns a list of sites
-            (using 0 indexing) instead of a residue mask
+            (using 0 indexing) instead of a residue mask. Cannot be combined
+            with raw_values.
 
         Returns
         ------------
@@ -1681,9 +1673,9 @@ class Predictor:
         metapredict's own batch functions - and stores each sequence's here,
         under the key :meth:`_source` gives, where the methods look. A
         prediction made in a batch can differ from one made for the sequence
-        alone by about 1e-7 relative for a network, the precision of its 32-bit
-        arithmetic, because the batch is summed in a different order, and by
-        one in the last rounded place for metapredict's; so a prediction this
+        alone in its last digits, because the networks' 32-bit arithmetic is
+        done in a different order, and by one in the last rounded place for
+        metapredict's; so a prediction this
         Predictor has already made is kept, and a value already read does not
         change.
 

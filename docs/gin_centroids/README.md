@@ -5,7 +5,7 @@ Why sparrow's GIN centroids are not the published ones, and how the two compare.
 | File | What it holds |
 |---|---|
 | `index.rst` | The explanation and the comparison |
-| `published_gin_centroids_human_v1.csv` | The 30 human GIN clusters as published by Ruff et al. (*Cell* 2025): description, number of IDRs, and the 90 centroid coordinates (z-scores) |
+| `published_gin_centroids_human_v1.csv` | The 30 human GIN clusters as published by Ruff et al. (*Cell* 2026): description, number of IDRs, and the 90 centroid coordinates (z-scores) |
 | `gin_centroid_shifts.csv`, `gin_cluster_sizes.csv`, `gin_centroid_comparison.svg` | The per-cluster tables and the figure on the page, made by `devtools/scripts/compare_gin_centroids.py` |
 
 **Do not assign sparrow's vectors to the published centroids.** They were fit to vectors computed with a different set of patterning windows. They are kept here as a record, and because sparrow's centroids are refit from them. The centroids to use are the ones `sparrow.nardini.load_gin_reference` returns.

@@ -45,6 +45,11 @@ dependencies = [
     # too, but sparrow imports it itself, so it says so; 3.8 is the first
     # release with type hints, which ty checks proteinvis against.
     "matplotlib>=3.8",
+    # the packages above bring all three of these, but sparrow imports them
+    # itself, so it says so
+    "torch",
+    "packaging",
+    "urllib3",
 ]
 
 [project.optional-dependencies]

@@ -3,7 +3,7 @@
 Published and corrected GIN centroids
 =====================================
 
-The GIN resource (Ruff *et al.*, *Cell* 2025) sorts human IDRs into 30 clusters, each
+The GIN resource (Ruff *et al.*, *Cell* 2026) sorts human IDRs into 30 clusters, each
 defined by a centroid. sparrow uses the same 30 clusters, with the same numbers and
 descriptions, but **its centroids are not the published ones**. The published centroids
 were fit to vectors that contain a small error, which sparrow does not make, so sparrow
@@ -35,7 +35,7 @@ The correction
 The centroids are refit, not clustered again from scratch. Clustering again would give
 different clusters even with the published vectors, because many different sets of 30
 clusters fit the human IDRome almost equally well (see
-:mod:`sparrow.nardini.clustering`). Instead:
+:ref:`nardini-reproducing-gin`). Instead:
 
 1. Compute corrected vectors for the 4,529 human IDRs of 100-300 residues that defined
    the published clusters.

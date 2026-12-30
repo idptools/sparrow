@@ -13,7 +13,7 @@ distance, asphericity, scaling exponent and prefactor - please cite:
 
   Lotthammer JM, Ginell GM, Griffith D, Emenecker RJ, Holehouse AS. Direct
   prediction of intrinsically disordered protein conformational properties from
-  sequence. *Nat Methods.* 2024.
+  sequence. *Nat Methods.* 2024;21(3):465-476.
 
 Otherwise, for now, please cite sparrow as "sparrow: **S**\ equence
 **PAR**\ ameters for **R**\ egi\ **O**\ ns in **W**\ indows
@@ -34,10 +34,13 @@ The work sparrow builds on
        2021;10:e70576.
    * - Disorder and pLDDT (``predictor.disorder``, ``disorder_domains``,
        ``binary_disorder``, ``pLDDT``)
-     - metapredict, as its documentation asks: Emenecker RJ, Griffith D,
-       Holehouse AS. Metapredict: a fast, accurate, and easy-to-use predictor
-       of consensus disorder and structure. *Biophys J.* 2021;120(20):4312-4319,
-       and the paper for the version you use.
+     - Emenecker RJ, Griffith D, Holehouse AS. Metapredict: a fast, accurate,
+       and easy-to-use predictor of consensus disorder and structure. *Biophys
+       J.* 2021;120(20):4312-4319. Say which version of metapredict you used
+       too, as its authors ask; sparrow uses its default, V3, for disorder.
+   * - ``predictor.pscore``
+     - Vernon RM, *et al.* Pi-Pi contacts are an overlooked protein feature
+       relevant to phase separation. *eLife.* 2018;7:e31486.
    * - ``kappa``, ``compute_kappa_x``
      - Das RK, Pappu RV. Conformations of intrinsically disordered proteins are
        influenced by linear sequence distributions of oppositely charged
@@ -68,7 +71,7 @@ The work sparrow builds on
    * - An AAindex scale (``linear_property_profile``)
      - The scale's own source, which :doc:`power_user/aaindex` lists for
        each, and Kawashima S, Kanehisa M. AAindex: amino acid index database.
-       *Nucleic Acids Res.* 2000.
+       *Nucleic Acids Res.* 2000;28(1):374.
    * - ``low_complexity_domains``, ``low_complexity_mask``
      - Gutierrez JI, *et al.* SWI/SNF senses carbon starvation with a
        pH-sensitive low-complexity sequence. *eLife.* 2022;11:e70344.
@@ -102,7 +105,7 @@ The work sparrow builds on
        dinucleotide and codon usage. *Mol Biol Evol.* 1985;2(6):526-538; and,
        for the algorithm, Kandel D, Matias Y, Unger R, Winkler P. Shuffling
        biological sequences. *Discrete Appl Math.* 1996;71:171-185, and Jiang
-       M, Anderson J, Gillespie J, Mayo M. uShuffle: a useful tool for
+       M, Anderson J, Gillespie J, Mayne M. uShuffle: a useful tool for
        shuffling biological sequences while preserving the k-let counts. *BMC
        Bioinformatics.* 2008;9:192.
    * - ``KmerBackground``, ``MarkovBackground`` (:mod:`sparrow.null`)
@@ -110,5 +113,5 @@ The work sparrow builds on
        Choi BS. Conditional limit theorems under Markov conditioning. *IEEE
        Trans Inf Theory.* 1987;33(6):788-801.
 
-Each module's docstring gives the references for what it implements; the
+Most modules' docstrings also give the references for what they implement; the
 :doc:`api/index` shows them.

@@ -1,44 +1,9 @@
+"""Predictor of DSSP secondary structure (helix, extended and coil) from sequence."""
+
 import numpy as np
 
 from sparrow.predictors.base import BaseNetworkPredictor
 from sparrow.sparrow_exceptions import SparrowException
-
-
-"""
-Predictor of DSSP scores regions from sequence.
-
-This is an example of how to implement a system-specific predictor 
-in sparrow and could/should be used as a template for adding in 
-additional predictors.
-
-
-## Nomenclature
-
-1. The predictor file should be called <relevant_name>_predictor.py
-2. This should be inside a module in the /predictor/ directory called <relevant_thing>
-3. The single class this module implements should be called <RevevantthingPredictor>
-
-e.g. here we have 
-
-1. dssp/
-2. dssp_predictor.py
-3. DSSPPredictor
-
-
-## Class structure
-
-The class should have (at least) two functions:
-
-1. A constructor (__init__()) which PRE LOADS the network from sparrow/data/networks/relevant_name - the sparrow.data_path() function
-   is defined in sparrow/__init__.py and allows absolute-path access to the /data directory. The constructor should
-   FULLY load the network along with standard PARROT-style options, as shown here. Trained networks should be versioned and 
-   implemented so previous versions can be chosene even if the default version changes
-
-2. Define a function called predict_<THING>(self, seq) where <THING> is a convenient name that obviously means this is
-   what the function does.
-
-
-"""
 
 DEFAULT_VERSION = "2"
 
@@ -206,8 +171,8 @@ class DSSPPredictor(BaseNetworkPredictor):
         Returns
         ----------
         np.ndarray
-            Returns a 1D np.ndarray the length of the sequence and width of 3 where
-            each row reports on the probability of each of the possible 3 classes.
+            Returns a ``(len(seq), 3)`` np.ndarray where each row reports on the
+            probability of each of the possible 3 classes.
 
         """
 
@@ -270,8 +235,8 @@ class DSSPPredictor(BaseNetworkPredictor):
     def predict_extended_smart(self, seq, threshold=0.5, minlen=5, return_probability=False):
         """
         Function which takes an amino acid sequence and returns a binary classification under the assumption
-        that true beta strands must be at least minlen residues long where the helicity is consistently above
-        threshold value.
+        that true beta strands must be at least minlen residues long where the extended probability is
+        consistently above threshold value.
 
         Parameters
         -------------

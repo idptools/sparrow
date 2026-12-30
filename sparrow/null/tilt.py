@@ -46,7 +46,7 @@ __all__ = ["TILT_TOLERANCE", "fit_tilt"]
 TILT_TOLERANCE = 1e-3
 
 # The most times L-BFGS may evaluate the tilted background. With the yeast
-# proteome as the background it takes 35 or so at most; a background that cannot
+# proteome as the background it usually takes fewer than 50; a background that cannot
 # be tilted to the composition would otherwise be searched for thousands.
 _MAX_EVALUATIONS = 200
 

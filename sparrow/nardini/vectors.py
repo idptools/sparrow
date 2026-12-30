@@ -1,8 +1,7 @@
 """Top-level NARDINI+ vector calculation.
 
-Combines the two halves of a NARDINI+ vector - scramble-based patterning
-z-scores and background-based compositional z-scores - into a single feature
-vector per sequence.
+Combines the two halves of a NARDINI+ vector - patterning z-scores and
+compositional z-scores - into a single feature vector per sequence.
 
 For the default 8-type grouping the full vector has 90 features: 36 patterning
 plus 54 compositional. Patterning features are named ``'<type>-<type>'`` (for
@@ -13,7 +12,7 @@ Interpreting the numbers
 ------------------------
 Both halves are z-scores, but they answer different questions:
 
-* A patterning z-score compares the sequence to *scrambles of itself*. Positive
+* A patterning z-score compares the sequence to *shuffles of itself*. Positive
   means the residue type is more segregated (blockier) than its own composition
   would predict; negative means more evenly interspersed.
 * A compositional z-score compares the sequence to the *reference IDR set* you
@@ -332,10 +331,9 @@ def _derive_seed(seed, sequence):
     batched. Scoring one sequence on its own, or as part of a set, or as part of a
     differently-ordered set, all agree exactly.
 
-    This was previously ``seed + index``, which is reproducible for an identical
-    set in an identical order but nothing more - re-running a single sequence from
-    a batch gave different numbers, and inserting a sequence at the front shifted
-    every subsequent one.
+    ``seed + index`` would be reproducible only for an identical set in an
+    identical order: re-running a single sequence from a batch would give different
+    numbers, and inserting a sequence at the front would shift every one after it.
 
     ``hashlib`` rather than ``hash()``: Python salts string hashing per process,
     so ``hash()`` would not be reproducible across runs at all.
@@ -578,7 +576,10 @@ def nardini_vectors(
         saved with :meth:`~sparrow.nardini.background.NardiniBackground.save`.
         If None (default) only the 36 patterning features are returned - those
         need no background. Build one with
-        :func:`sparrow.nardini.background.build_background`.
+        :func:`sparrow.nardini.background.build_background`, or load a published
+        one with :func:`~sparrow.nardini.background.load_reference_background`;
+        a species name such as ``'human'`` is not accepted here, since a string
+        is read as a path.
     null_method : {'analytical', 'scramble'}, optional
         How the mean and variance over shuffles of the sequence are found, for
         either backend. ``'analytical'`` (default) calculates them exactly and
@@ -586,8 +587,8 @@ def nardini_vectors(
         shuffles, as the original NARDINI does. See :ref:`nardini-null-methods`.
     num_scrambles : int, optional
         Scrambles per sequence for the ``'scramble'`` null. Only allowed with that null.
-        Default 10,000. The NARDINI paper uses 100,000; 1,000 is usually adequate
-        for low-complexity sequences. Cost is linear in this value.
+        Default 10,000. The NARDINI paper uses 100,000. More are slower and give
+        less noisy z-scores.
     seed : int or None, optional
         Seed for the ``'scramble'`` null, for reproducible z-scores; the analytical
         one does not use it. Each sequence is seeded deterministically from this
@@ -705,6 +706,7 @@ def nardini_vectors(
             "chunksize",
             "start_method",
             "show_progress",
+            "null_method",
         ),
     )
 

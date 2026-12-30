@@ -188,6 +188,22 @@ def test_a_sequence_a_value_cannot_be_computed_for_is_refused_by_its_key(name):
         sparrow.batch([SEQUENCES["short"], "MEEXKKKSSS"], [name])
 
 
+def test_an_error_that_is_not_sparrows_own_names_the_sequence_and_keeps_its_type():
+    # PLAAC raises a ValueError for a sequence that is only stop codons
+    with pytest.raises(ValueError, match="for sequence 'bad': Empty sequence"):
+        sparrow.batch({"good": SEQUENCES["short"], "bad": "*"}, ["plaac_prion_like_domains"])
+
+
+def test_an_error_that_cannot_be_made_from_a_message_still_names_the_sequence(monkeypatch):
+    def fail(self):
+        raise UnicodeDecodeError("ascii", b"", 0, 1, "a reason")
+
+    monkeypatch.setattr(Protein, "FCR", property(fail))
+    monkeypatch.setattr(sparrow.batching, "PROPERTY_NAMES", ())
+    with pytest.raises(SparrowException, match="for sequence 'only': .*a reason"):
+        sparrow.batch({"only": SEQUENCES["short"]}, ["FCR"])
+
+
 @pytest.mark.parametrize("name", [prediction_param(name) for name in PREDICTION_NAMES])
 @pytest.mark.parametrize("sequence", ["MEEXKKKSSS", ""])
 def test_a_sequence_that_cannot_be_predicted_raises_the_same_alone_as_in_a_batch(name, sequence):
@@ -352,6 +368,9 @@ def test_every_name_is_checked_before_anything_is_computed(monkeypatch):
         ("nardini.gin_cluster", {"background": None}, "a background is required"),
         ("nardini.vector", {"num_scrambles": 10}, "num_scrambles"),
         ("nardini.patterning", {"blob_size": 0}, "blob_size"),
+        ("nardini.gin_report", {"n_alternatives": -3}, "n_alternatives"),
+        ("generate_phosphoisoforms", {"mode": "predict", "phospho_rate": 2}, "phospho_rate"),
+        ("generate_phosphoisoforms", {"mode": "predict", "max_memory_GB": 0}, "max_memory_GB"),
         # checked by its own method, which runs before any network does
         ("linear_sequence_profile", {"mode": "FRC"}, "for sequence 'short': "),
     ],
