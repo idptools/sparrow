@@ -1683,7 +1683,8 @@ class Protein:
             (no overrides). Note also that the standard amino acid colorings are defined at sparrow.data.amino_acids.AA_COLOR
 
         header : str
-            If provided, a string giving a FASTA-style header (include the leading caret yourself). Default None.
+            If provided, a string giving a FASTA-style header (include the leading caret yourself). It is written as it
+            is, so it cannot hold HTML of its own. Default None.
 
         bold_positions : list, optional
             List of positions (indexing from 1 onwards) which will be bolded. Useful for highlighting specific regions. Note that this
@@ -1704,7 +1705,8 @@ class Protein:
             Default is False
 
         warnings : bool
-            If set to True, will print warnings if an invalid amino acid is encountered. Default is True.
+            If set to True, will print warnings if an invalid amino acid is encountered, or if bold_positions or
+            opaque_positions has any that are not in the sequence. Default is True.
 
         Returns
         ----------

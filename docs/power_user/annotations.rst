@@ -93,6 +93,85 @@ as the original does::
 
    python -m sparrow.sequence_analysis.plaac.plaac -i my_sequences.fasta
 
+.. _plaac-differences:
+
+Differences from the original PLAAC
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+We checked the port against the `original Java program
+<https://github.com/whitehead/plaac>`_ (commit ``6048688``, November 2026, just
+after version 1.1.0) on the 5,880 yeast proteins that come with it, on short
+fragments of 1 to 130 residues, and with other windows, core lengths and
+backgrounds. The HMM, PLAAC, FoldIndex and PAPA scores and the prion-like domains
+are the same for every sequence, apart from rounding in the last decimal place.
+
+The original has some bugs, which are fixed here, so these results differ from
+it on purpose:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 40 34
+
+   * - What
+     - In the original
+     - In sparrow
+   * - Mean charge, ``fi_mean_charge`` and ``disorder.charge`` (``FImeancharge``,
+       ``CHARGE``)
+     - The sign is the wrong way round: D and E count +1, and K and R -1.
+     - K and R count +1, and D and E -1. FoldIndex uses the size of the charge
+       and not its sign, so it is the same in both.
+   * - Disordered residues, ``fi_num_disordered`` and ``fi_max_run``
+       (``FInumaa``, ``FImaxrun``)
+     - Always 0 for a protein with an even number of residues that is shorter
+       than the window (40 residues or fewer by default), however disordered it
+       is.
+     - Counted the same way whether the number of residues is odd or even.
+   * - Position of the best window, ``llr_start`` and ``core_start``
+       (``LLRstart``, ``COREstart``)
+     - Where several windows have the same highest score, which is common in
+       repeats, rounding error decides which one is reported, and it can depend
+       on the computer. The score itself is right.
+     - The first of them. This moves the best window in 39 of the 5,880 yeast
+       proteins and the core in 6, usually by one residue, and changes no scores.
+   * - PAPA window, ``papa_seq`` (``PAPAaa``)
+     - With no PAPA window, such as in a protein shorter than 41 residues, the
+       first 20 residues are given as if they were one.
+     - ``"-"``.
+   * - Domain score, ``prd_score`` (``PRDscore``)
+     - 0 for a protein with no prion-like domain, although PLAAC's own
+       description of the column says NaN.
+     - NaN.
+   * - Ends of a domain, ``prd_start_seq`` and ``prd_end_seq`` (``STARTaa``,
+       ``ENDaa``)
+     - With ``core_length`` below 15, they can run past the ends of a short
+       domain.
+     - They stop at the ends of the domain.
+
+These bugs are in how the original reads its input, so they only matter on the
+command line:
+
+* **The foreground file is never read.** ``-F`` opens the background file (``-B``)
+  instead, and without one the LLR, core and domain scores are lost. sparrow
+  reads the file it is given.
+* **Spaces at the end of a line of sequence are scored as unknown residues**, and
+  make the protein longer. sparrow ignores them.
+* **A blank line ends the sequence**, so the rest of it is lost without a warning.
+  sparrow skips blank lines.
+* **A header with no sequence stops the program**, with an error. sparrow leaves
+  that entry out.
+* **Only the last of several stop codons is removed.** sparrow removes all of
+  those at the end.
+* **A sequence that starts with an unknown residue is counted in the background**,
+  although sequences with unknown residues are meant to be left out. sparrow
+  leaves it out.
+* **A frequency of 0 for an amino acid gives scores of NaN or infinity.** sparrow
+  refuses it, with an error naming the amino acid.
+
+Two of the original's column descriptions are also wrong. LLRs are natural
+logarithms, not base 4, and ``PAPAcombo`` is the same as ``PAPAprop``, not a
+distance to PAPA's decision surface. sparrow gives the same numbers as the
+original for both.
+
 If you use PLAAC, please cite it: Lancaster AK, Nutter-Upham A, Lindquist S, King
 OD. PLAAC: a web and command-line application to identify proteins with prion-like
 amino acid composition. *Bioinformatics.* 2014;30(17):2501-2502.

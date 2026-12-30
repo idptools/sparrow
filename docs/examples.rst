@@ -5,15 +5,16 @@ Short, copy-pasteable walkthroughs. Each one starts from a ``Protein`` object
 and builds toward a figure or a result you can use.
 
 .. tip::
-   Two longer, fully executed Jupyter notebooks live in ``examples/`` in the
-   repository:
+   There are demo notebooks for all of sparrow in ``demos/`` in the
+   `repository <https://github.com/idptools/sparrow/tree/main/demos>`__, saved
+   with their outputs, so you can read them without running anything. Start
+   with ``demos/sparrow_tour.ipynb``; ``demos/README.md`` lists the rest. Two
+   more, on NARDINI+, are in ``examples/``:
 
    * ``nardini_from_protein_objects.ipynb`` -- NARDINI+ for a single sequence via
      ``Protein.nardini``, worked through on a real human IDR.
    * ``nardini_module.ipynb`` -- the batch interface: building a compositional
      background, scoring a set of sequences, and GIN cluster assignment.
-
-   Both have their outputs saved, so you can read them without running anything.
 
 .. contents:: On this page
    :local:

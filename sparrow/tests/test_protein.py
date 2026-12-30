@@ -631,7 +631,7 @@ def test_plaac_non_prion_no_prd(non_prion_protein):
     assert result.protein_length == 100
     assert math.isnan(result.core_score)
     assert result.core_seq == "-"
-    assert result.prd_score == pytest.approx(0.0)
+    assert math.isnan(result.prd_score)
     assert result.prd_seq == "-"
     assert all(v == 0 for v in result.viterbi_path)
 

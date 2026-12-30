@@ -31,7 +31,8 @@ annotations, :doc:`../power_user/alignment` the alignment, and
 A pure-Python port of the PLAAC program (Lancaster *et al.*, 2014). These are
 the programmatic entry points and the objects they return. The rest of the
 module - the HMM, FoldIndex and PAPA machinery and the command-line program -
-follows the original Java program.
+follows the original Java program, apart from the :ref:`bugs fixed in it
+<plaac-differences>`.
 
 .. autofunction:: sparrow.sequence_analysis.plaac.plaac.score_sequence
 

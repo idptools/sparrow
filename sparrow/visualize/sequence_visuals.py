@@ -1,9 +1,75 @@
+import html
+
 # from IPython import display
 from IPython.display import display
 from IPython.display import HTML
 
 from sparrow.data.amino_acids import AA_COLOR
 from sparrow.sparrow_exceptions import SparrowException
+
+
+# The color of a residue in opaque_positions, a light grey
+_OPAQUE_COLOR = "#a9a9a9"
+
+
+def _residue_spans(
+    seq: str,
+    colors: dict[str, str] | None = None,
+    bold_positions: list[int] | None = None,
+    bold_residues: list[str] | None = None,
+    opaque_positions: list[int] | None = None,
+    warnings: bool = True,
+) -> list[str]:
+    """
+    Function that generates the HTML for each residue of a sequence, colored as show_sequence colors it.
+
+    Parameters
+    ----------
+    seq : str
+        The amino acid sequence.
+
+    colors, bold_positions, bold_residues, opaque_positions, warnings
+        As for show_sequence.
+
+    Returns
+    -------
+    list of str
+        One HTML span for each residue, in order.
+    """
+    colors = colors or {}
+    bold_residues = bold_residues or []
+    bold = set(bold_positions or [])
+    opaque = set(opaque_positions or [])
+
+    outside = sorted(position for position in bold | opaque if not 1 <= position <= len(seq))
+    if outside and warnings:
+        print("Warning: positions %s are not in the sequence, which has %i residues" % (outside, len(seq)))
+
+    spans = []
+    for position, residue in enumerate(seq, start=1):
+        # override with user-suppplied pallete if present, else fall back on the
+        # standard pallete, and mark anything in neither in bold black
+        invalid = residue not in AA_COLOR and residue not in colors
+        if invalid:
+            if warnings:
+                print("Warning: found invalid amino acid (%s) at position %i" % (residue, position))
+            c = "black"
+        elif residue in colors:
+            c = colors[residue]
+        else:
+            c = AA_COLOR[residue]
+
+        # check if residue should be light grey and opaque
+        # This overrides other coloring
+        if position in opaque:
+            c = _OPAQUE_COLOR
+
+        text = html.escape(residue)
+        # if the residue is invalid, or its type OR position is to be bolded...
+        if invalid or residue in bold_residues or position in bold:
+            text = "<b>%s</b>" % text
+        spans.append('<span style="color:%s">%s</span>' % (c, text))
+    return spans
 
 
 def show_sequence(
@@ -38,6 +104,7 @@ def show_sequence(
         Defines how many residues are shown before a newline is printed. Default is 50. If set to -1 uses the length of
         the sequence (i.e. everything is rendered on one line). A line always holds at least one block, so a newline
         smaller than blocksize gives lines of blocksize residues: for shorter lines, make blocksize smaller too.
+        The blocks are counted from the start of each line, so they line up from one line to the next.
 
     fontsize : int
         Fontsize used. Default is 14
@@ -53,7 +120,8 @@ def show_sequence(
         dictionary. Note also that the standard amino acid colorings are defined at sparrow.data.amino_acids.AA_COLOR
 
     header : str
-        If provided, this is a string that provides a FASTA-style header (with a leading carrett included). Default None.
+        If provided, a string giving a FASTA-style header (include the leading caret yourself). It is written as it is,
+        so it cannot hold HTML of its own. Default None.
 
     bold_positions : list
         List of positions (indexing from 1 onwards) which will be bolded. Useful for highlighting specific regions. Note that this
@@ -65,15 +133,16 @@ def show_sequence(
 
     opaque_positions : list
         List of positions (indexing from 1 onwards) which will be grey and slighlty opaque. Useful for highlighting specific regions.
-        Note that this defines individual residues so (for example) to bold residues 10 to 15 would require
-        bold_positions=[10,11,12,13,14,15]. Default is an empty list.
+        Note that this defines individual residues so (for example) to grey out residues 10 to 15 would require
+        opaque_positions=[10,11,12,13,14,15]. Default is an empty list.
 
     return_raw_string : bool
         If set to true, the function returns the actual raw HTML string, as opposed to an in-notebook rendering.
         Default is False
 
     warnings : bool
-        If set to true, the function will print warnings if invalid amino acids are found. Default is True.
+        If set to true, the function will print warnings if invalid amino acids are found, or if bold_positions or
+        opaque_positions has any that are not in the sequence. Default is True.
 
 
     Returns
@@ -88,16 +157,6 @@ def show_sequence(
         Raises a sparrow exception if invalid input is provided (within reason).
 
     """
-
-    # normalize mutable defaults
-    if colors is None:
-        colors = {}
-    if bold_positions is None:
-        bold_positions = []
-    if bold_residues is None:
-        bold_residues = []
-    if opaque_positions is None:
-        opaque_positions = []
 
     # resolve the -1 sentinels FIRST, so that an explicit newline=-1 means "the
     # whole sequence on one line" rather than being silently clamped to blocksize
@@ -119,41 +178,17 @@ def show_sequence(
     colorString = '<p style="font-family:%s;font-size: %ipx">' % (font_family, fontsize)
 
     if header:
-        colorString = colorString + "<b>%s</b><br>" % (str(header))
+        colorString = colorString + "<b>%s</b><br>" % (html.escape(str(header)))
 
-    count = -1
-    for residue in seq:
-        count = count + 1
-
-        if count > 0:
-            if count % newline == 0:
-                colorString = colorString + "<br>"
-
-            elif count % blocksize == 0:
-                colorString = colorString + " "
-
-        # override with user-suppplied pallete if present, else fall back on the
-        # standard pallete, and mark anything in neither in bold black
-        invalid = residue not in AA_COLOR and residue not in colors
-        if invalid:
-            if warnings:
-                print("Warning: found invalid amino acid (%s) at position %i" % (residue, count + 1))
-            c = "black"
-        elif residue in colors:
-            c = colors[residue]
-        else:
-            c = AA_COLOR[residue]
-
-        # check if residue should be light grey and opaque
-        # This overrides other coloring
-        if count + 1 in opaque_positions:
-            c = "#a9a9a9"
-
-        # if the residue is invalid, or its type OR position is to be bolded...
-        if invalid or residue in bold_residues or (count + 1) in bold_positions:
-            colorString = colorString + '<span style="color:%s"><b>%s</b></span>' % (c, residue)
-        else:
-            colorString = colorString + '<span style="color:%s">%s</span>' % (c, residue)
+    spans = _residue_spans(seq, colors, bold_positions, bold_residues, opaque_positions, warnings)
+    for index, span in enumerate(spans):
+        # blocks are counted along each line, so they line up from one line to the next
+        column = index % newline
+        if index > 0 and column == 0:
+            colorString = colorString + "<br>"
+        elif column > 0 and column % blocksize == 0:
+            colorString = colorString + " "
+        colorString = colorString + span
 
     colorString = colorString + "</p>"
 

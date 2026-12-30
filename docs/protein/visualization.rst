@@ -26,9 +26,11 @@ in blocks - in a Jupyter notebook it renders where you call it.
 
 ``blocksize`` and ``newline`` both accept ``-1`` to mean "the length of the
 sequence": ``blocksize=-1`` suppresses the block spacing and ``newline=-1``
-puts everything on one line. ``bold_positions``, ``bold_residues`` and
-``opaque_positions`` pick out residues; ``colors`` replaces the default color of
-each residue (:data:`~sparrow.data.amino_acids.AA_COLOR`).
+puts everything on one line. Blocks are counted from the start of each line, so
+they line up whatever ``newline`` is. ``bold_positions``, ``bold_residues`` and
+``opaque_positions`` pick out residues, and a position that is not in the
+sequence is warned of; ``colors`` replaces the default color of each residue
+(:data:`~sparrow.data.amino_acids.AA_COLOR`).
 
 The same function works on any sequence string, as
 :func:`sparrow.visualize.sequence_visuals.show_sequence`.
@@ -83,6 +85,11 @@ be drawn along it, and is refused. ``p.visualize.available_analyses()`` lists
 the analyses sparrow knows how to label, below; any other that gives a value
 for each residue is drawn too, labelled with its name.
 
+The same analysis can be drawn more than once with different arguments, and
+those that differ are written under its label: an NCPR profile with a window of
+9 and another with a window of 21 are labelled ``NCPR (window_size=9)`` and
+``NCPR (window_size=21)``.
+
 .. list-table::
    :header-rows: 1
    :widths: 44 28 28
@@ -127,7 +134,8 @@ for each residue is drawn too, labelled with its name.
      - sites, or with ``raw_values=True`` a line, 0 to 1
      - pS, pT, pY
    * - ``linear_sequence_profile``
-     - a line
+     - a line; for ``mode='kappa'``, 0 to 1, with a gap where a window has no
+       kappa because it does not have both charges
      - its ``mode``: FCR, NCPR, Fraction aromatic, ...
    * - ``linear_composition_profile``
      - a line
@@ -178,7 +186,8 @@ to plot the protein beside others with
 
 :doc:`../power_user/plotting` covers the tracks, and the figure's size, style
 and saving. The notebook ``demos/protein_visualization/protein_viz_2.ipynb``,
-in sparrow's repository, walks through examples of everything on this page.
+in sparrow's repository, walks through examples of everything on this page, and
+``demo.ipynb`` beside it makes every kind of track by hand.
 
 Reference
 ---------

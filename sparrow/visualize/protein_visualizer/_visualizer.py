@@ -12,13 +12,14 @@ from matplotlib.figure import Figure
 
 from sparrow.batching import NamesInput, _requests
 from sparrow.sparrow_exceptions import SparrowException
-from sparrow.visualize.protein_visualizer._analyses import _LOOKS, _analysis_tracks
+from sparrow.visualize.protein_visualizer._analyses import _LOOKS, _analysis_tracks, _labels
 from sparrow.visualize.protein_visualizer._inputs import (
     GROUPS,
     DomainsInput,
     HighlightsInput,
     SequenceInput,
     SitesInput,
+    _check_is_list,
     _checked_mapping,
     _checked_order,
     _domain_rows,
@@ -176,14 +177,18 @@ class ProteinVisualizer:
         if sites is not None:
             built["sites"] = [_site_track(label, items) for label, items in _checked_mapping(sites, "sites").items()]
         if analyses is not None:
+            requests = _requests(analyses)
             built["analyses"] = [
-                track for request in _requests(analyses) for track in _analysis_tracks(self._protein, request)
+                track
+                for request, label in zip(requests, _labels(requests))
+                for track in _analysis_tracks(self._protein, request, label)
             ]
         if signals is not None:
             built["signals"] = [
                 LinearTrack(label, values) for label, values in _checked_mapping(signals, "signals").items()
             ]
         if tracks is not None:
+            _check_is_list(tracks, "tracks", "a list of tracks")
             built["tracks"] = list(tracks)
         if sequence is not None and sequence is not False:
             built["sequence"] = [_sequence_track(self._protein, sequence)]

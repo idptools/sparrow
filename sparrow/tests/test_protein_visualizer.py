@@ -31,6 +31,7 @@ from sparrow.visualize.protein_visualizer import ProteinVisualizer  # noqa: E402
 from sparrow.visualize.protein_visualizer import _analyses  # noqa: E402
 from sparrow.visualize.proteinvis import (  # noqa: E402
     Domain,
+    DomainTrack,
     LinearTrack,
     Site,
     VisualProtein,
@@ -216,6 +217,42 @@ def test_the_same_analysis_with_other_arguments_is_drawn_again(protein):
     )
     first, second = (ax.lines[0].get_ydata() for ax in axes)
     assert not np.allclose(first, second)
+    # what differs is in their labels, defaults included, so they can be told apart
+    assert _labels(axes) == ["NCPR\n(window_size=5)", "NCPR\n(window_size=8)"]
+
+
+def test_labels_that_already_differ_are_left_as_they_are(protein):
+    figure, axes = protein.visualize.show_protein(
+        [{"linear_sequence_profile": {"mode": "NCPR"}}, {"linear_sequence_profile": {"mode": "FCR", "window_size": 5}}]
+    )
+    assert _labels(axes) == ["NCPR", "FCR"]
+
+
+def test_a_low_complexity_search_is_told_apart_by_what_it_is_passed_on():
+    protein = Protein(SEQUENCE)
+    arguments = {"residue_selector": "Q", "max_interruption": 2}
+    figure, axes = protein.visualize.show_protein(
+        [{"low_complexity_domains": arguments}, {"low_complexity_domains": {**arguments, "max_interruption": 3}}]
+    )
+    assert _labels(axes) == ["LCDs (Q)\n(max_interruption=2)", "LCDs (Q)\n(max_interruption=3)"]
+
+
+def test_kappa_is_left_out_where_it_is_undefined():
+    """A window without both charges has a kappa of -1, which used to be drawn as if it were its value."""
+    protein = Protein("Q" * 20 + "EKEKEKEEEKKK" + "G" * 20)
+    profile = np.array(protein.linear_sequence_profile("kappa"))
+    assert (profile == -1).any() and (profile >= 0).any()
+
+    figure, axes = protein.visualize.show_protein({"linear_sequence_profile": {"mode": "kappa"}})
+    drawn = axes[0].lines[0].get_ydata()
+    np.testing.assert_array_equal(np.isnan(drawn), profile == -1)
+    np.testing.assert_array_equal(drawn[profile != -1], profile[profile != -1])
+    assert axes[0].get_ylim() == (0, 1)
+
+
+def test_a_protein_with_no_kappa_anywhere_can_still_be_drawn():
+    figure, axes = Protein("G" * 40).visualize.show_protein({"linear_sequence_profile": {"mode": "kappa"}})
+    assert _labels(axes) == ["Kappa"]
 
 
 def test_an_analysis_of_one_value_is_refused(protein):
@@ -333,6 +370,10 @@ def test_overlapping_domains_go_on_as_few_rows_as_they_need(protein):
         ({"sequence": "everything"}, "can be 'idrs' or a list"),
         ({"sequence": [(1, 2, 3)]}, "must be \\(start, end\\)"),
         ({"highlights": [(1, LENGTH + 1)]}, "ends after the last residue"),
+        ({"sequence": 5}, "can be 'idrs' or a list"),
+        ({"highlights": True, "sequence": True}, "can be 'idrs' or a list"),
+        ({"highlights": "everything", "sequence": True}, "can be 'idrs' or a list"),
+        ({"tracks": DomainTrack("One")}, "can be a list of tracks"),
     ],
 )
 def test_bad_values_sites_domains_and_regions_are_refused(protein, arguments, message):

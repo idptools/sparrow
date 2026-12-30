@@ -308,6 +308,8 @@ by AAindex accession; see `sparrow.data.aaindex.list_property_indices()`.
 
 ## Documentation
 
+The notebooks in [`demos/`](demos) show all of sparrow at work, and are saved with their outputs. Start with [`sparrow_tour.ipynb`](demos/sparrow_tour.ipynb).
+
 Full documentation is built with [Sphinx](https://www.sphinx-doc.org/) and lives in [`docs/`](docs). It is available online at https://idptools-sparrow.readthedocs.io/en/latest/.
 
 It has five sections - an overview of what sparrow is, how it is organized and how to install it; the `Protein` object, with a page for each kind of thing it gives you; `sparrow.batch`, with every analysis it can be asked for, its arguments and their defaults; the power-user functions underneath; and the full API reference - and pages of worked examples, guides to adding predictors and plugins, how to cite sparrow, and the changelog.

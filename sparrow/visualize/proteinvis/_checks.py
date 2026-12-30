@@ -158,7 +158,7 @@ def _check_limits(limits: object, what: str) -> tuple[float, float]:
     problem = SparrowException(
         f"{what} must be (lower, upper), two finite numbers with lower below upper, not {limits!r}."
     )
-    if not isinstance(limits, Sequence) or isinstance(limits, str) or len(limits) != 2:
+    if not isinstance(limits, (Sequence, np.ndarray)) or isinstance(limits, str) or np.shape(limits) != (2,):
         raise problem
     lower, upper = limits
     for value in (lower, upper):
@@ -190,8 +190,8 @@ def _first_overlap(start: int, end: int, regions: Sequence[tuple[int, int]]) -> 
     return None
 
 
-def _per_residue_values(values: npt.ArrayLike, what: str) -> npt.NDArray[np.float64]:
-    """Check that per-residue values are numbers, finite or NaN, not all NaN.
+def _per_residue_values(values: npt.ArrayLike, what: str, may_be_all_nan: bool = False) -> npt.NDArray[np.float64]:
+    """Check that per-residue values are numbers, finite or NaN, and copy them.
 
     Parameters
     ----------
@@ -200,26 +200,30 @@ def _per_residue_values(values: npt.ArrayLike, what: str) -> npt.NDArray[np.floa
         each row of the grid.
     what : str
         What the values are, for the error message.
+    may_be_all_nan : bool, optional
+        Whether every value can be NaN, which leaves nothing to draw. Default
+        False.
 
     Returns
     -------
     numpy.ndarray
-        The values, as floats.
+        The values, as floats, in an array of their own, so changing a
+        track's values changes nothing else.
 
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
         If ``values`` are not numbers, are empty, include an infinite value,
-        or are all NaN.
+        or are all NaN when they may not be.
     """
     try:
-        array = np.asarray(values, dtype=np.float64)
+        array = np.array(values, dtype=np.float64)
     except (TypeError, ValueError) as error:
         raise SparrowException(f"{what} must be numbers, one for each residue.") from error
     if array.size == 0:
         raise SparrowException(f"{what} are empty: there must be one for each residue.")
     if np.isinf(array).any():
         raise SparrowException(f"{what} include an infinite value. Leave a residue with no value as NaN.")
-    if np.isnan(array).all():
+    if np.isnan(array).all() and not may_be_all_nan:
         raise SparrowException(f"{what} are all NaN, so there is nothing to draw.")
     return array

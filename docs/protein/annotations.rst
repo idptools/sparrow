@@ -75,7 +75,9 @@ Prion-like domains (PLAAC)
 PLAAC finds prion-like domains with a hidden Markov model whose prion-like state
 is trained on the composition of 28 *S. cerevisiae* prion domains (Alberti *et
 al.* 2009), against a background of the *S. cerevisiae* proteome by default.
-sparrow carries a pure-Python port of the PLAAC program.
+sparrow carries a pure-Python port of the PLAAC program, which gives the same
+scores as the original. A few bugs in the original are fixed, and
+:ref:`plaac-differences` lists them.
 
 .. code-block:: python
 

@@ -228,6 +228,55 @@ def test_a_figure_too_narrow_for_its_labels_is_refused():
     assert plt.get_fignums() == open_figures
 
 
+def _drawn_pixels(figure):
+    """The figure as an array of RGB pixels, top row first."""
+    figure.canvas.draw()
+    return np.asarray(figure.canvas.buffer_rgba())[..., :3].astype(int)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        plt.style.library["dark_background"],
+        plt.style.library["ggplot"],
+        {"lines.marker": "o", "lines.linestyle": "--"},
+        {"font.weight": "bold", "font.style": "italic"},
+        {"xtick.direction": "in", "xtick.top": True, "ytick.right": True},
+        {"figure.autolayout": True},
+        {"figure.constrained_layout.use": True},
+    ],
+)
+def test_a_figure_looks_the_same_whatever_your_own_settings(settings, tmp_path):
+    """With matplotlib's dark_background, black lines used to be drawn on a black figure."""
+    protein = _protein_with_domains()
+    protein.add_track(LinearTrack("Values", np.linspace(-1, 1, len(SEQUENCE))))
+    expected = _drawn_pixels(plot_proteins(protein)[0])
+
+    with matplotlib.rc_context(dict(settings)), warnings.catch_warnings():
+        warnings.simplefilter("error")
+        figure, _ = plot_proteins(protein)
+        save_figure(figure, tmp_path / "figure.png")
+        drawn = _drawn_pixels(figure)
+    np.testing.assert_array_equal(drawn, expected)
+    # the corner of the saved file is the background, white
+    np.testing.assert_allclose(plt.imread(tmp_path / "figure.png")[0, 0, :3], 1)
+
+
+@pytest.mark.parametrize("figure_width_in, length, font_size_pt", [(6.5, 160, 6), (2.5, 2000, 8), (3.25, 5000, 8)])
+def test_residue_numbers_do_not_run_together(figure_width_in, length, font_size_pt):
+    protein = VisualProtein("P", length=length)
+    protein.add_track(DomainTrack("Domains"))
+    figure, axes = plot_proteins(protein, figure_width_in=figure_width_in, font_size_pt=font_size_pt)
+    extents = [
+        number.get_window_extent()
+        for number in axes[0][0].get_xticklabels()
+        if number.get_text() and 0.5 <= number.get_position()[0] <= length + 0.5
+    ]
+    assert len(extents) >= 2
+    for left, right in zip(extents, extents[1:]):
+        assert (right.x0 - left.x1) * 72 / figure.dpi > font_size_pt / 2
+
+
 # ..............................................................
 # Domain tracks
 
@@ -308,6 +357,69 @@ def test_numpy_integers_are_positions():
     assert (track.domains[0].start, track.domains[0].end) == (3, 9)
 
 
+def _reaches_past_the_figure(figure, texts):
+    """The text of each label any part of which is outside the figure."""
+    figure.canvas.draw()
+    extents = [(text.get_text(), text.get_window_extent()) for text in texts]
+    return [
+        name for name, box in extents if box.x0 < 0 or box.y0 < 0 or box.x1 > figure.bbox.x1 or box.y1 > figure.bbox.y1
+    ]
+
+
+@pytest.mark.parametrize("font_size_pt", [6, 9, 12])
+def test_labels_at_the_edges_are_not_cut_off(font_size_pt):
+    domains = DomainTrack("Domains")
+    domains.add_domain(1, 5, label="A long label at the start", label_position="above")
+    domains.add_domain(len(SEQUENCE) - 5, len(SEQUENCE), label="A long label at the end")
+    sites = SiteTrack("Sites")
+    sites.add_site(1, label="M1-long-label")
+    sites.add_site(len(SEQUENCE), label="Y68-long-label")
+
+    for first, second in [(domains, sites), (sites, domains)]:
+        protein = VisualProtein("", sequence=SEQUENCE)
+        protein.add_track(first)
+        protein.add_track(second)
+        figure, axes = plot_proteins(protein, font_size_pt=font_size_pt)
+        assert _reaches_past_the_figure(figure, [text for ax in axes[0] for text in ax.texts]) == []
+
+
+def test_labels_above_and_below_a_domain_stay_clear_of_the_tracks_either_side():
+    domains = DomainTrack("Domains")
+    domains.add_domain(10, 20, label="above", label_position="above")
+    domains.add_domain(30, 40, label="below", label_position="below")
+    protein = VisualProtein("P", length=100)
+    protein.add_track(DomainTrack("Upper"))
+    protein.add_track(domains)
+    protein.add_track(DomainTrack("Lower"))
+
+    figure, axes = plot_proteins(protein, font_size_pt=12)
+    upper, middle, lower = axes[0]
+    above, below = middle.texts
+    assert above.get_window_extent().y1 < upper.bbox.y0
+    assert below.get_window_extent().y0 > lower.bbox.y1
+    # the box is the height it was made, however tall the track has become
+    box_height_px = _boxes(middle)[0].get_window_extent().height
+    expected_in = proteinvis.DEFAULT_DOMAIN_HEIGHT * proteinvis.DEFAULT_DOMAIN_TRACK_HEIGHT_IN
+    assert box_height_px / figure.dpi == pytest.approx(expected_in)
+
+
+def test_the_outline_of_a_domain_at_either_end_is_drawn_whole():
+    protein = VisualProtein("P", length=100)
+    track = DomainTrack("Domains", show_backbone=False)
+    track.add_domain(1, 100)
+    protein.add_track(track)
+    figure, axes = plot_proteins(protein)
+    pixels = _drawn_pixels(figure)
+    ax = axes[0][0]
+    row = pixels[round(pixels.shape[0] - (ax.bbox.y0 + ax.bbox.y1) / 2)].sum(axis=1)
+    middle = round((ax.bbox.x0 + ax.bbox.x1) / 2)
+    ink = (765 - row) / 765
+    expected_px = proteinvis.DOMAIN_EDGE_WIDTH_PT * figure.dpi / 72
+    label_end = round(ax.bbox.x0) - 10
+    assert ink[label_end:middle].sum() == pytest.approx(expected_px, abs=0.5)
+    assert ink[middle:].sum() == pytest.approx(expected_px, abs=0.5)
+
+
 # ..............................................................
 # Site tracks
 
@@ -350,6 +462,33 @@ def test_a_sites_label_is_written_above_its_marker():
     assert label.get_text() == "S10"
     assert label.xy == (10, _draw_tracks._SITE_MARKER_Y)
     assert label.get_verticalalignment() == "bottom"
+
+
+def test_labels_of_nearby_sites_go_on_rows_so_they_do_not_overlap():
+    track = SiteTrack("Sites")
+    # added out of order, and close enough together to need several rows
+    for position in [30, 10, 11, 12, 31, 60]:
+        track.add_site(position, label=f"S{position}A")
+    ax = _site_figure(track)
+
+    extents = {text.get_text(): text.get_window_extent() for text in ax.texts}
+    names = list(extents)
+    for index, name in enumerate(names):
+        assert not any(extents[name].overlaps(extents[other]) for other in names[index + 1 :])
+        assert extents[name].y1 <= ax.bbox.y1 + 0.5
+    # a label that overlaps none is on the lowest row, right above its marker
+    assert extents["S10A"].y0 == extents["S30A"].y0 == extents["S60A"].y0 < extents["S11A"].y0
+    # the markers stay where they were, however tall the track has become
+    assert ax.transAxes.inverted().transform(ax.transData.transform((0, 1)))[1] < 1
+
+
+def test_labels_that_do_not_overlap_leave_a_site_track_the_height_it_was_made():
+    track = SiteTrack("Sites")
+    track.add_site(10, label="S10")
+    track.add_site(50, label="S50")
+    ax = _site_figure(track)
+    assert ax.bbox.height / ax.figure.dpi == pytest.approx(proteinvis.DEFAULT_SITE_TRACK_HEIGHT_IN)
+    assert ax.get_ylim() == (0, 1)
 
 
 def test_a_site_track_with_no_sites_is_the_chain_alone():
@@ -468,10 +607,54 @@ def test_values_that_are_all_the_same_are_given_a_range():
 
 
 def test_zero_is_ticked_only_well_between_the_limits():
-    assert _draw_tracks._y_ticks(-0.4, 0.6) == [-0.4, 0.0, 0.6]
+    assert _draw_tracks._y_ticks(-0.4, 0.6, zero_clearance=0.25) == [-0.4, 0.0, 0.6]
     # zero right by the upper limit would crowd its label
-    assert _draw_tracks._y_ticks(-20, 5) == [-20, 5]
-    assert _draw_tracks._y_ticks(0, 1) == [0, 1]
+    assert _draw_tracks._y_ticks(-20, 5, zero_clearance=0.25) == [-20, 5]
+    assert _draw_tracks._y_ticks(0, 1, zero_clearance=0.25) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "values, labels",
+    [
+        (np.linspace(1e6, 2.4e6, 30), ["1000000", "2500000"]),
+        (np.linspace(0, 3e-7, 30), ["0.0000000", "0.0000003"]),
+        (np.linspace(1000.001, 1000.002, 30), ["1000.001", "1000.002"]),
+    ],
+)
+def test_ticks_are_labelled_with_their_whole_value(values, labels):
+    """matplotlib writes a factor such as 1e6 apart from the ticks, above the track, where it was cut off."""
+    protein = VisualProtein("P", length=30)
+    protein.add_track(LinearTrack("Values", values))
+    figure, axes = plot_proteins(protein)
+    assert [label.get_text() for label in axes[0][0].get_yticklabels()] == labels
+    assert axes[0][0].yaxis.get_offset_text().get_text() == ""
+
+
+def test_zero_is_not_ticked_where_large_labels_would_run_together():
+    values = np.linspace(-1, 1, 30)
+    protein = VisualProtein("P", length=30)
+    protein.add_track(LinearTrack("Values", values))
+    protein.add_track(LinearTrack("Taller", values, height_in=1.0))
+    figure, axes = plot_proteins(protein, font_size_pt=14)
+    assert [len(ax.get_yticks()) for ax in axes[0]] == [2, 3]
+
+
+@pytest.mark.parametrize("value", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("height_in", np.linspace(0.3, 0.5, 6))
+def test_a_line_at_the_edge_of_its_track_is_drawn_whole(value, height_in):
+    """A disorder of 1 used to be drawn at half the width of the rest of the line.
+
+    At several heights, since where the track's edge falls within a pixel can take a pixel off the line.
+    """
+    protein = VisualProtein("P", length=100)
+    protein.add_track(LinearTrack("Values", np.full(100, value), y_limits=(0, 1), height_in=height_in))
+    protein.add_track(DomainTrack("", show_backbone=False))
+    figure, axes = plot_proteins(protein)
+    pixels = _drawn_pixels(figure)
+    column = pixels[:, round((axes[0][0].bbox.x0 + axes[0][0].bbox.x1) / 2)].sum(axis=1)
+    track_bottom = round(pixels.shape[0] - axes[0][0].bbox.y0) + 5
+    ink_px = ((765 - column[:track_bottom]) / 765).sum()
+    assert ink_px == pytest.approx(proteinvis.DEFAULT_LINE_WIDTH_PT * figure.dpi / 72, abs=0.3)
 
 
 def test_tick_labels_stay_within_their_track():
@@ -512,7 +695,50 @@ def test_linear_track_values_with_gaps_are_drawn():
     values[10:15] = np.nan
     protein = VisualProtein("P", length=30)
     protein.add_track(LinearTrack("Values", values))
-    plot_proteins(protein)
+    figure, axes = plot_proteins(protein)
+    assert len(axes[0][0].lines) == 1
+
+
+def test_a_value_with_none_either_side_is_drawn_as_a_dot():
+    """A line needs two values, so these used to be left out without a word."""
+    values = np.full(30, np.nan)
+    values[[0, 9, 29]] = [0.2, 0.5, 0.8]
+    values[15:18] = 0.4
+    protein = VisualProtein("P", length=30)
+    protein.add_track(LinearTrack("Values", values, color="red"))
+    figure, axes = plot_proteins(protein)
+    line, dots = axes[0][0].lines
+    assert list(dots.get_xdata()) == [1, 10, 30]
+    assert list(dots.get_ydata()) == [0.2, 0.5, 0.8]
+    assert (dots.get_marker(), dots.get_color()) == ("o", "red")
+
+
+def test_values_outside_the_y_limits_are_warned_of():
+    values = np.linspace(0, 1, 30)
+    with pytest.warns(SparrowWarning, match="1 of the 30 values of linear track 'Values' are outside its y_limits"):
+        LinearTrack("Values", values, y_limits=(0, 0.99))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # a value on a limit, or past it by rounding alone, is not cut off
+        LinearTrack("Values", values * (1 + 1e-9), y_limits=(0, 1))
+
+
+def test_values_can_all_be_nan_if_the_y_limits_are_given():
+    protein = VisualProtein("P", length=30)
+    protein.add_track(LinearTrack("Values", np.full(30, np.nan), y_limits=(0, 1)))
+    figure, axes = plot_proteins(protein)
+    assert axes[0][0].get_ylim() == (0, 1)
+
+
+def test_y_limits_can_be_an_array():
+    assert LinearTrack("Values", np.ones(10), y_limits=np.array([0, 2])).y_limits == (0.0, 2.0)
+
+
+def test_changing_a_tracks_values_leaves_the_ones_given_alone():
+    values = np.linspace(0, 1, 30)
+    LinearTrack("Values", values).values[:] = 5
+    GridTrack("Grid", values).values[:] = 5
+    np.testing.assert_array_equal(values, np.linspace(0, 1, 30))
 
 
 @pytest.mark.parametrize(
@@ -569,7 +795,7 @@ def test_a_grid_track_colors_each_row_by_its_own_colormap_and_limits():
 
     figure, axes = plot_proteins(protein)
     (image,) = axes[0][0].images
-    assert image.get_extent() == [0.5, 30.5, 2, 0]
+    assert tuple(image.get_extent()) == (0.5, 30.5, 2, 0)
     cells = _heatmap_cells(image, n_rows=2, n_residues=30)
 
     expected_first = matplotlib.colormaps["Greens"](Normalize(0, 0.5)(rows[0]), bytes=True)
@@ -602,6 +828,37 @@ def test_a_heatmap_has_enough_pixels_that_smoothing_it_blurs_only_the_edge_of_ea
     assert n_pixel_columns % n_residues == 0
 
 
+@pytest.mark.parametrize(("n_residues", "saved_dpi"), [(5000, 300), (5000, 600), (1000, 300), (1000, 150)])
+def test_every_residue_of_a_long_heatmap_is_seen(n_residues, saved_dpi, tmp_path):
+    """With residues narrower than the pixels of a PNG, those that got no pixel used to be left out of it."""
+    peaks = np.arange(24, n_residues, 50)
+    values = np.zeros((1, n_residues))
+    values[0, peaks] = 1
+    protein = VisualProtein("P", length=n_residues)
+    protein.add_track(GridTrack("Grid", values, colormaps="Greys", limits=[(0, 1)]))
+    figure, axes = plot_proteins(protein, dpi=300)
+
+    save_figure(figure, tmp_path / "figure.png", dpi=saved_dpi)
+    brightness = plt.imread(tmp_path / "figure.png")[..., :3].mean(axis=2)
+    box = axes[0][0].get_position()
+    n_pixel_rows, n_pixel_columns = brightness.shape
+    row = brightness[round((1 - (box.y0 + box.y1) / 2) * n_pixel_rows)]
+    columns = ((box.x0 + box.width * (peaks + 0.5) / n_residues) * n_pixel_columns).astype(int)
+    assert all(row[column - 1 : column + 2].min() < 0.9 for column in columns)
+
+
+def test_rows_are_as_tall_as_their_names_need():
+    protein = VisualProtein("P", length=10)
+    protein.add_track(GridTrack("Grid", np.zeros((3, 10)), row_names=["one", "two", "three"]))
+    for font_size_pt in (6, 12):
+        figure, axes = plot_proteins(protein, font_size_pt=font_size_pt)
+        extents = [label.get_window_extent() for label in axes[0][0].get_yticklabels()]
+        assert all(upper.y0 >= lower.y1 for upper, lower in zip(extents, extents[1:]))
+    # with names that fit, rows are the height they were made
+    figure, axes = plot_proteins(protein)
+    assert axes[0][0].bbox.height / figure.dpi == pytest.approx(3 * proteinvis.DEFAULT_GRID_ROW_HEIGHT_IN)
+
+
 def test_a_grid_track_names_its_rows_top_to_bottom():
     protein = VisualProtein("P", length=10)
     protein.add_track(GridTrack("Grid", np.zeros((2, 10)), row_names=["first", "second"]))
@@ -628,6 +885,7 @@ def test_transposed_grid_values_are_refused_with_the_reason():
     [
         ({"colormaps": ["Greens"]}, "2 rows but 1 colormaps"),
         ({"colormaps": "not-a-colormap"}, "no colormap"),
+        ({"colormaps": matplotlib.colormaps["Greens"]}, "must be names"),
         ({"limits": [(0, 1)]}, "2 rows but 1 limits"),
         ({"limits": [(1, 0), None]}, "lower below upper"),
         ({"row_names": ["one"]}, "needs 2 row names"),
@@ -865,6 +1123,27 @@ def test_a_highlight_is_one_band_behind_all_of_a_proteins_tracks():
     assert band.get_zorder() < top.get_zorder()
 
 
+def test_highlights_are_solid_only_in_a_format_without_transparency(tmp_path):
+    """An EPS file cannot hold anything transparent, so highlights came out solid red."""
+    protein = _protein_with_domains()
+    protein.add_highlight(10, 20, color="blue", alpha=0.25)
+    figure, _ = plot_proteins(protein)
+    (band,) = [artist for artist in figure.artists if isinstance(artist, Rectangle)]
+
+    save_figure(figure, tmp_path / "figure.eps")
+    text = (tmp_path / "figure.eps").read_text(errors="ignore")
+    colors = {
+        tuple(float(number) for number in line.split()[:3])
+        for line in text.splitlines()
+        if line.endswith("setrgbcolor")
+    }
+    # a quarter blue on white, and no pure blue
+    assert (0.75, 0.75, 1.0) in colors
+    assert (0.0, 0.0, 1.0) not in colors
+    # the figure itself is left as it was
+    assert (band.get_facecolor(), band.get_alpha()) == ((0.0, 0.0, 1.0, 0.25), 0.25)
+
+
 def test_a_proteins_name_is_written_above_its_tracks():
     figure, axes = plot_proteins(_protein_with_domains())
     (name,) = [text for text in figure.texts if text.get_text() == "Test"]
@@ -901,6 +1180,12 @@ def test_bad_proteins_are_refused(arguments, message):
 def test_a_protein_with_no_tracks_is_refused():
     with pytest.raises(SparrowException, match="no tracks"):
         plot_proteins(VisualProtein("P", length=10))
+
+
+@pytest.mark.parametrize("proteins", [None, 5, "MEEK", [LinearTrack("Values", [1, 2])]])
+def test_only_visual_proteins_can_be_plotted(proteins):
+    with pytest.raises(SparrowException, match="must be a VisualProtein"):
+        plot_proteins(proteins)
 
 
 def test_only_tracks_can_be_added():

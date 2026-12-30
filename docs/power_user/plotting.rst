@@ -68,14 +68,18 @@ The tracks
    Single residues - phosphosites, mutations, cross-links - each marked by a
    stem up to a dot above the line for the chain. Add each with
    ``add_site(position, label, color)``; the label is written above its dot.
-   A track holds one site at a residue, so put a second on a track of its own.
+   Where the labels of nearby sites would overlap they go on rows, one above
+   another, and the track grows to hold them. A track holds one site at a
+   residue, so put a second on a track of its own.
 
 :class:`~sparrow.visualize.proteinvis.LinearTrack`
    One value per residue - a linear profile, a disorder score - as a line or as
    bars, on a y-axis of its own, so the values are read off the plot. Give the
    units in the track's name. The y-axis runs over the values, rounded
-   outwards, unless you give ``y_limits``; a residue with no value can be NaN,
-   and the line breaks there.
+   outwards, unless you give ``y_limits``; any value outside those is cut off,
+   with a warning that says how many are. A residue with no value can be NaN,
+   and the line breaks there; a value with none either side of it is drawn as a
+   dot.
 
 :class:`~sparrow.visualize.proteinvis.GridTrack`
    Several per-residue values at once, each a row of a heatmap with its own
@@ -112,14 +116,18 @@ Size and style
 
 The figure is as wide as ``figure_width_in`` (6.5 inches by default) and as
 tall as its tracks, each the height it was made with, in inches
-(``height_in``, or ``row_height_in`` for each row of a grid); a sequence track
-is as tall as its region with the most lines. The space for the labels is
-measured, so every label fits, and the track labels line up in one column.
+(``height_in``, or ``row_height_in`` for each row of a grid), or taller if its
+labels need it; a sequence track is as tall as its region with the most lines.
+The space for the labels is measured, so none is cut off, and the track labels
+line up in one column. The one thing that can still run off the edge is a
+protein's name that is longer than the figure is wide.
 
 Every label is in Arial, at ``font_size_pt`` (6 point by default), with black
 lines and no grid; the sequence is written in DejaVu Sans Mono, which is
 monospaced and ships with matplotlib. These settings apply only while the
-figure is drawn and saved, so the rest of your session is untouched.
+figure is drawn and saved, so the rest of your session is untouched. It works
+the other way round too: a figure looks the same whatever your own matplotlib
+settings are, a dark style included.
 
 ``plot_proteins`` returns the figure and, for each protein, the axes of each of
 its tracks, so you can change anything matplotlib can afterwards.
@@ -144,6 +152,16 @@ Preview smooths any image it enlarges, whatever the PDF asks, and with a pixel
 for each residue that blurs the cells into one another; with blocks, the
 smoothing reaches only the very edge of each cell, so the heatmap is sharp in
 Preview too.
+
+In a figure 6.5 inches wide at 300 dots per inch, a protein of more than about
+1,800 residues has several residues to a dot. Each dot of its heatmap is then
+an average of the residues it covers, so none is left out, but a single residue
+that stands out is paler than its true color. Save it with a higher ``dpi``, or
+make the figure wider, to see each residue as it is.
+
+EPS and PostScript files cannot hold anything partly transparent, so
+``save_figure`` draws each highlight in them as the solid color it looks on
+white.
 
 Reference
 ---------

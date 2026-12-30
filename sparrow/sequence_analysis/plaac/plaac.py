@@ -5,8 +5,11 @@ PLAAC: Prion-Like Amino Acid Composition
 A Python implementation of the PLAAC algorithm for identifying prion-like
 domains in protein sequences.
 
-This is a faithful port of the original Java program by Oliver King
-(oliver.king@umassmed.edu).
+This is a port of the original Java program by Oliver King
+(oliver.king@umassmed.edu), https://github.com/whitehead/plaac, and gives the
+same scores. A few bugs in the original are fixed here; the documentation lists
+each one ("Differences from the original PLAAC", in the power-user guide to
+annotations).
 
 Original program copyright 2009 Whitehead Institute for Biomedical Research;
 additions copyright 2011 BBRI and copyright 2014 University of Massachusetts
@@ -41,6 +44,7 @@ import argparse
 import math
 import numbers
 import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Sequence, TextIO, Tuple
@@ -88,6 +92,9 @@ _AA_TO_INT: Dict[str, int] = {c: i for i, c in enumerate(AA_NAMES)}
 # FoldIndex weights: fi = cc[0]*hydro + cc[1]*|charge| + cc[2]
 FOLDINDEX_COEFFS: List[float] = [2.785, -1.0, -1.151]
 
+#: How many residues of each end of a PRD are reported on their own
+PRD_ENDS_LENGTH = 15
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Amino Acid Property Tables
@@ -103,24 +110,25 @@ class AminoAcidProperties:
     (0=X, 1=A, ..., 20=Y, 21=*).
     """
 
-    #: Formal charge used by FoldIndex (D+1, E+1, K-1, R-1; rest 0)
+    #: Formal charge used by FoldIndex (K+1, R+1, D-1, E-1; rest 0). The original
+    #: program has the signs the other way round
     charge: Tuple[float, ...] = (
         0,
         0,
         0,
-        1,
-        1,
-        0,
-        0,
-        0,
-        0,
+        -1,
         -1,
         0,
         0,
         0,
         0,
+        1,
         0,
-        -1,
+        0,
+        0,
+        0,
+        0,
+        1,
         0,
         0,
         0,
@@ -589,6 +597,10 @@ def read_gene_list(path: str | Path) -> Tuple[Dict[str, str], Dict[str, str]]:
     """
     Read a tab-delimited gene list for the ``-p`` plot option.
 
+    Each line is a sequence name, or a name, a tab and the title to plot it
+    under. A line can also be a name with tabs in it, copied from the FASTA
+    file, so the whole line counts as a name too.
+
     Returns
     -------
     aliases : dict
@@ -606,7 +618,8 @@ def read_gene_list(path: str | Path) -> Tuple[Dict[str, str], Dict[str, str]]:
             parts = line.split("\t")
             key = parts[0]
             aliases[key] = parts[1] if len(parts) > 1 else key
-            ordering[key] = str(i)
+            aliases[line] = aliases[key] if line == key else line
+            ordering[key] = ordering[line] = str(i)
     return aliases, ordering
 
 
@@ -720,13 +733,13 @@ def sliding_average_papa(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Highest-Scoring Subsequence (HSS)
+# Highest-Scoring Window
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
 @dataclass
 class HSSResult:
-    """Result of a highest-scoring subsequence search."""
+    """Result of a highest-scoring window search."""
 
     start: int  #: Start index (0-based) of the best segment.
     end: int  #: End index (0-based, inclusive) of the best segment.
@@ -743,63 +756,35 @@ class HSSResult:
         return HSSResult(start=-1, end=-2, score=float("nan"))
 
 
-def highest_scoring_subseq(
-    seq: Sequence[float],
-    min_length: int,
-    max_length: int,
-) -> HSSResult:
+def highest_scoring_window(scores: Sequence[float], length: int) -> HSSResult:
     """
-    Find the contiguous subsequence with maximum sum, subject to length
-    constraints.
+    Find the window of a given length with the highest sum.
 
-    Uses a prefix-sum approach to efficiently search over all valid windows.
+    Where several windows have the same highest sum, the first is returned. The
+    original program compares differences between running totals, so rounding
+    decides which of them it returns. ``math.fsum`` adds without rounding error,
+    so windows with the same residues always have the same sum.
 
     Parameters
     ----------
-    seq : sequence of float
+    scores : sequence of float
         Per-position scores.
-    min_length, max_length : int
-        Inclusive bounds on allowed segment lengths.
+    length : int
+        Length of the window, 1 or more.
 
     Returns
     -------
     HSSResult
-        Start/end indices and the score.  If no valid segment exists
-        (e.g. the sequence is shorter than *min_length*), the returned
-        result is ``HSSResult.empty()``.
+        Start/end indices and the score, or ``HSSResult.empty()`` if there are
+        fewer than *length* scores.
     """
-    n = len(seq)
-    if min_length > n or min_length > max_length:
+    if length > len(scores):
         return HSSResult.empty()
-    if max_length > n:
-        max_length = n
 
-    # Prefix sums
-    psum = [0.0] * (n + 1)
-    for i in range(n):
-        psum[i + 1] = psum[i] + seq[i]
-
-    best_start = 0
-    best_stop = min_length - 1
-    cur_start = 0
-    best_score = psum[min_length]
-
-    for i in range(min_length, n):
-        if (i - cur_start) >= max_length:
-            cur_start += 1
-        d = psum[i + 1] - psum[cur_start]
-        new_start = cur_start
-        for j in range(cur_start + 1, i - min_length):
-            if psum[i + 1] - psum[j] >= d:
-                d = psum[i + 1] - psum[j]
-                new_start = j
-            cur_start = new_start
-        if d > best_score:
-            best_score = d
-            best_stop = i
-            best_start = cur_start
-
-    return HSSResult(start=best_start, end=best_stop, score=best_score)
+    window_sums = [math.fsum(scores[start : start + length]) for start in range(len(scores) - length + 1)]
+    best_score = max(window_sums)
+    best_start = window_sums.index(best_score)
+    return HSSResult(start=best_start, end=best_start + length - 1, score=best_score)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1106,10 +1091,10 @@ class HMM:
         with open(path, "w") as out:
             out.write("Digraph G {\n")
             out.write(
-                "edge [fontname=Courier, fontsize=8];\n"
+                "edge [fontname=Courier, fontsize=8, labelfontname=Courier,labelfontsize=8];\n"
                 " node [fontname=Courier, fontsize=10]\n"
                 " start [label=start, shape=circle, height=0.25, "
-                "style=filled, color=grey];\n"
+                "style=filled, color=grey, rank=source];\n"
             )
             for i in range(self.ns):
                 out.write(
@@ -1122,8 +1107,15 @@ class HMM:
                         lab = f"{self.trans[i][j]:.3f}"
                         if i == j:
                             port = ":w" if i % 2 == 0 else ":e"
+                            # the invisible edges here and below space the drawing out
+                            out.write(f'  n{i}{port} -> n{j}{port} [label="", color=gray, style=invis];\n')
                             out.write(f'  n{i}{port} -> n{j}{port} [label="{lab}", color=gray];\n')
                         else:
+                            if i < j:
+                                out.write(
+                                    f'  n{i} -> n{j} [label="spacerlabel", color=gray, constraint=false, '
+                                    "style=invis];\n"
+                                )
                             out.write(f'  n{i} -> n{j} [label="{lab}", color=gray, constraint=false];\n')
             if show_emissions:
                 for i in range(self.ns):
@@ -1216,13 +1208,12 @@ class DisorderReport:
     ----------
     charge, hydro, fi : list[float]
         Smoothed charge, hydropathicity, and FoldIndex profiles (length *n*).
-        The charge has PLAAC's sign: D and E count +1, K and R count -1.
     plaac_llr, papa : list[float]
         Single-smoothed PLAAC LLR and PAPA propensity.
     fix2, plaacllr_x2, papa_x2 : list[float]
         Twice-smoothed (average-of-averages) versions.
     mean_charge, mean_hydro, mean_fi : float
-        Whole-protein averages, the charge signed as in ``charge``.
+        Whole-protein averages.
     num_disordered_strict : int
         Number of residues predicted disordered (strict definition).
     max_disorder_run : int
@@ -1332,9 +1323,10 @@ def compute_disorder(
 
     # Count disordered residues (strict: min-run >= 5)
     min_len = 5
-    halfw = (ww_fi - 1) // 2
-    if halfw > n // 2:
-        halfw = n // 2
+    # half a window, or for a protein shorter than the window, up to its middle. The
+    # original uses n // 2, which leaves no residues to check if n is even, so it
+    # never finds disorder in a short protein with an even number of residues
+    halfw = min((ww_fi - 1) // 2, max(n - 1, 0) // 2)
     num_dis = 0
     max_run = 0
     i = halfw
@@ -1507,14 +1499,14 @@ class PRDRegion:
 
 
 #: What :class:`PLAACResult` reports in its ``prd_*`` and ``core_*`` fields for a
-#: protein with no PRD, as PLAAC does: positions 0 and -1, a length of 0, no
-#: sequence, and no CORE score
+#: protein with no PRD: positions 0 and -1 and a length of 0, as the original
+#: does, no sequence, and no scores
 _NO_PRD = PRDRegion(
     prd_start=0,
     prd_end=-1,
     prd_length=0,
     prd_seq="-",
-    prd_score=0.0,
+    prd_score=float("nan"),
     core_start=0,
     core_end=-1,
     core_length=0,
@@ -1548,8 +1540,9 @@ class PLAACResult:
         Length of the MW window.
 
     llr : float
-        Maximum sum of PLAAC log-likelihood ratios in a window of size
-        *core_length*.  NaN if the protein is shorter than *core_length*.
+        Maximum sum of PLAAC log-likelihood ratios (natural log) in a window
+        of size *core_length*, the first such window where several are equal.
+        NaN if the protein is shorter than *core_length*.
     llr_start, llr_end : int
         1-based start/end of the LLR window.
     llr_length : int
@@ -1570,7 +1563,8 @@ class PLAACResult:
         Amino acid sequence of the CORE region (``"-"`` if none found).
 
     prd_score : float
-        LLR sum over the full Viterbi PrD region containing the CORE.
+        LLR sum over the full Viterbi PrD region containing the CORE. NaN if
+        there is none.
     prd_start, prd_end : int
         1-based start/end of the full PRD region.
     prd_length : int
@@ -1578,9 +1572,9 @@ class PLAACResult:
     prd_seq : str
         Amino acid sequence of the full PRD region (``"-"`` if none found).
     prd_start_seq : str
-        First 15 AA of the PRD region.
+        First 15 AA of the PRD region, or all of it if it is shorter.
     prd_end_seq : str
-        Last 15 AA of the PRD region.
+        Last 15 AA of the PRD region, or all of it if it is shorter.
 
     hmm_all : float
         Log-likelihood ratio for full HMM vs. background HMM.
@@ -1592,8 +1586,7 @@ class PLAACResult:
     fi_mean_hydro : float
         Mean hydropathicity ⟨H⟩.
     fi_mean_charge : float
-        Mean net charge per residue ⟨R⟩, with PLAAC's sign: D and E count +1,
-        K and R count -1, so it is positive for an acidic protein.
+        Mean net charge per residue ⟨R⟩.
     fi_mean_combo : float
         FoldIndex whole-protein disorder score.
     fi_max_run : int
@@ -1612,9 +1605,9 @@ class PLAACResult:
     papa_llr2 : float
         PLAAC LLR (avg-of-avg) at PAPA centre.
     papa_center : int
-        1-based index of PAPA centre.
+        1-based index of PAPA centre. 0 if there is no such window.
     papa_seq : str
-        Amino acid sequence of the PAPA window.
+        Amino acid sequence of the PAPA window (``"-"`` if there is none).
 
     disorder : DisorderReport
         Full per-residue disorder profiles (for downstream analysis / plotting).
@@ -1836,7 +1829,7 @@ def _find_prd_regions(
 
         run_ints = list(aa[run_start : run_end + 1])
         run_llrs = _mapseq(run_ints, llr)
-        core = highest_scoring_subseq(run_llrs, core_length, core_length)
+        core = highest_scoring_window(run_llrs, core_length)
         core_start = run_start + core.start
         core_end = run_start + core.end
 
@@ -1885,11 +1878,11 @@ def _score_single_sequence(
 
     # -- MW score --
     mw_size = min(80, len(aa))
-    mw = highest_scoring_subseq(_mapseq(aa, qn_mask), mw_size, mw_size)
+    mw = highest_scoring_window(_mapseq(aa, qn_mask), mw_size)
 
     # -- LLR score --
     llr_mapped = _mapseq(aa, llr)
-    hs_llr = highest_scoring_subseq(llr_mapped, core_len, core_len)
+    hs_llr = highest_scoring_window(llr_mapped, core_len)
 
     # -- HMM --
     hmm1.decode(aa)
@@ -1915,17 +1908,12 @@ def _score_single_sequence(
 
     # the prd_* and core_* fields describe the PRD whose CORE scores highest
     best = prd_regions[0] if prd_regions else _NO_PRD
-    prd_start_seq = ints_to_seq(aa[best.prd_start - 1 : best.prd_start + 14]) if prd_regions else "-"
-    prd_end_seq = ints_to_seq(aa[max(0, best.prd_end - 15) : best.prd_end]) if prd_regions else "-"
 
     # PAPA window sequence
-    papa_aa = ints_to_seq(
-        _subvec(
-            aa,
-            dr.papa_max_center - model.window_papa // 2,
-            dr.papa_max_center + model.window_papa // 2,
-        )
-    )
+    half_papa = model.window_papa // 2
+    papa_aa = "-"
+    if dr.papa_max_center >= 0:
+        papa_aa = ints_to_seq(_subvec(aa, dr.papa_max_center - half_papa, dr.papa_max_center + half_papa))
 
     mw_sc = _inf_to_nan(mw.score)
     llr_sc = _inf_to_nan(hs_llr.score)
@@ -1958,8 +1946,8 @@ def _score_single_sequence(
         prd_end=best.prd_end,
         prd_length=best.prd_length,
         prd_seq=best.prd_seq,
-        prd_start_seq=prd_start_seq,
-        prd_end_seq=prd_end_seq,
+        prd_start_seq=best.prd_seq[:PRD_ENDS_LENGTH],
+        prd_end_seq=best.prd_seq[-PRD_ENDS_LENGTH:],
         # HMM
         hmm_all=hmm_all,
         hmm_vit=hmm_vit,
@@ -2285,8 +2273,24 @@ _SUMMARY_HEADER = (
     "HMMall\tHMMvit\t"
     "COREaa\tSTARTaa\tENDaa\tPRDaa\t"
     "FInumaa\tFImeanhydro\tFImeancharge\tFImeancombo\tFImaxrun\t"
-    "PAPAcombo\tPAPAprop\tPAPAfi\tPAPAllr\tPAPAllr2\tPAPAcen\tPAPAaa"
+    "PAPAcombo\tPAPAprop\tPAPAfi\tPAPAllr\tPAPAllr2\tPAPAcen\tPAPAaa\t"
+    "PRDcount\tPRDall\tPRDothers"
 )
+
+
+def _number_text(value: float, decimals: int = 3) -> str:
+    """A number for the output tables, with a missing one written ``NaN``, as the original writes it."""
+    return "NaN" if math.isnan(value) else f"{value:.{decimals}f}"
+
+
+def _table_name(name: str) -> str:
+    """A sequence name that takes up one column: tabs and other control characters become spaces."""
+    return "".join(" " if unicodedata.category(character) == "Cc" else character for character in name).strip()
+
+
+def _prds_text(regions: Sequence[PRDRegion]) -> str:
+    """PRDs in one column, as ``{[start-end (CORE score @ CORE start)];...}``."""
+    return "{" + "".join(f"[{r.prd_start}-{r.prd_end} ({r.core_score:.3f} @ {r.core_start})];" for r in regions) + "}"
 
 
 def _print_column_docs() -> None:
@@ -2297,7 +2301,7 @@ def _print_column_docs() -> None:
         ("MWstart", "1-based start of MW window"),
         ("MWend", "1-based end of MW window"),
         ("MWlen", "length of MW window"),
-        ("LLR", "max sum of PLAAC LLRs in window of size c [NaN if PROTlen<c]"),
+        ("LLR", "max sum of PLAAC LLRs (natural log) in window of size c [NaN if PROTlen<c]"),
         ("LLRstart", "1-based start of LLR window"),
         ("LLRend", "1-based end of LLR window"),
         ("LLRlen", "length of LLR window"),
@@ -2307,7 +2311,7 @@ def _print_column_docs() -> None:
         ("COREstart", "1-based start of CORE window"),
         ("COREend", "1-based end of CORE window"),
         ("CORElen", "length of CORE window"),
-        ("PRDscore", "LLR sum over full Viterbi PrD region containing the CORE"),
+        ("PRDscore", "LLR sum over full Viterbi PrD region containing the CORE [NaN if VITmaxrun<c]"),
         ("PRDstart", "1-based start of PRD region"),
         ("PRDend", "1-based end of PRD region"),
         ("PRDlen", "length of PRD region"),
@@ -2320,7 +2324,7 @@ def _print_column_docs() -> None:
         ("PRDaa", "full AA sequence of PRD region"),
         ("FInumaa", "number of AAs predicted disordered by FoldIndex (runs >= 5)"),
         ("FImeanhydro", "mean hydropathicity <H>"),
-        ("FImeancharge", "mean net charge per residue <R>, D and E counting +1, K and R -1"),
+        ("FImeancharge", "mean net charge per residue <R>"),
         ("FImeancombo", "FoldIndex whole-protein disorder score"),
         ("FImaxrun", "longest disordered run"),
         ("PAPAcombo", "score the PAPA window is chosen by; the same as PAPAprop"),
@@ -2328,8 +2332,11 @@ def _print_column_docs() -> None:
         ("PAPAfi", "FI score (avg-of-avg) at PAPA centre"),
         ("PAPAllr", "PLAAC LLR (avg) at PAPA centre"),
         ("PAPAllr2", "PLAAC LLR (avg-of-avg) at PAPA centre"),
-        ("PAPAcen", "1-based index of PAPA centre"),
-        ("PAPAaa", "AA sequence of PAPA window"),
+        ("PAPAcen", "1-based index of PAPA centre [0 if none]"),
+        ("PAPAaa", "AA sequence of PAPA window [- if none]"),
+        ("PRDcount", "number of PRDs of length at least c"),
+        ("PRDall", "all PRDs of length at least c, each as [PRDstart-PRDend (COREscore @ COREstart)]"),
+        ("PRDothers", "as PRDall, without the PRD with the highest COREscore"),
     ]
     print("############################ Description of output columns ############################")
     for col, desc in docs:
@@ -2388,27 +2395,24 @@ def score_all_fastas(
 
         r = _score_single_sequence(aa, seq_str, model)
 
-        # -- Format output --
-        w = sys.stdout.write
-        mw_disp = r.mw_score if r.mw_score else "NaN"
-        w(f"{rec.name}\t{mw_disp}\t{r.mw_start}\t{r.mw_end}\t{r.mw_length}\t")
-        w(f"{r.llr:.3f}\t{r.llr_start}\t{r.llr_end}\t{r.llr_length}\t{r.nllr:.3f}\t")
-        w(
-            f"{r.viterbi_max_run}\t{r.core_score:.3f}\t"
-            f"{r.core_start}\t{r.core_end}\t{r.core_length}\t"
-            f"{r.prd_score:.3f}\t{r.prd_start}\t{r.prd_end}\t"
-            f"{r.prd_length}\t{r.protein_length}\t"
-            f"{r.hmm_all:.3f}\t{r.hmm_vit:.3f}\t"
-        )
-        w(f"{r.core_seq}\t{r.prd_start_seq}\t{r.prd_end_seq}\t{r.prd_seq}")
-        w(
-            f"\t{r.fi_num_disordered}\t{r.fi_mean_hydro:.3f}\t"
-            f"{r.fi_mean_charge:.3f}\t{r.fi_mean_combo:.3f}\t{r.fi_max_run}\t"
-            f"{r.papa_combo:.3f}\t{r.papa_prop:.3f}\t"
-            f"{r.papa_fi:.3f}\t{r.papa_llr:.3f}\t{r.papa_llr2:.3f}\t"
-            f"{r.papa_center}\t{r.papa_seq}"
-        )
-        print()
+        in_order = sorted(r.prd_regions, key=lambda region: region.prd_start)
+        others = [region for region in in_order if region is not r.prd_regions[0]]
+
+        # -- Format output, in the order of _SUMMARY_HEADER --
+        columns = [
+            *(_table_name(rec.name), r.mw_score, r.mw_start, r.mw_end, r.mw_length),
+            *(_number_text(r.llr), r.llr_start, r.llr_end, r.llr_length, _number_text(r.nllr)),
+            *(r.viterbi_max_run, _number_text(r.core_score), r.core_start, r.core_end, r.core_length),
+            *(_number_text(r.prd_score), r.prd_start, r.prd_end, r.prd_length, r.protein_length),
+            *(_number_text(r.hmm_all), _number_text(r.hmm_vit)),
+            *(r.core_seq, r.prd_start_seq, r.prd_end_seq, r.prd_seq),
+            *(r.fi_num_disordered, _number_text(r.fi_mean_hydro), _number_text(r.fi_mean_charge)),
+            *(_number_text(r.fi_mean_combo), r.fi_max_run),
+            *(_number_text(r.papa_combo), _number_text(r.papa_prop), _number_text(r.papa_fi)),
+            *(_number_text(r.papa_llr), _number_text(r.papa_llr2), r.papa_center, r.papa_seq),
+            *(len(in_order), _prds_text(in_order), _prds_text(others)),
+        ]
+        print(*columns, sep="\t")
 
 
 def plot_some_fastas(
@@ -2458,8 +2462,9 @@ def plot_some_fastas(
         if rec.name in ordering:
             gene_id = ordering[rec.name]
 
-        seq_str = rec.sequence.rstrip("*")
-        aa = seq_to_ints(seq_str)
+        aa = seq_to_ints(rec.sequence.rstrip("*"))
+        if len(aa) < 1:
+            continue
         gene_count += 1
 
         hmm1.decode(aa)
@@ -2473,19 +2478,15 @@ def plot_some_fastas(
             adjust_prolines=cfg.adjust_prolines,
         )
 
-        w = sys.stdout.write
         for i in range(len(aa)):
-            w(
-                f"{gene_id}\t{nm}\t{i + 1}\t{AA_NAMES[aa[i]]}\t"
-                f"{hmm1.viterbi_path[i]}\t{hmm1.map_path[i]}\t"
-                f"{dr.charge[i]:.4f}\t{dr.hydro[i]:.4f}\t{dr.fi[i]:.8f}\t"
-                f"{dr.plaac_llr[i]:.4f}\t{dr.papa[i]:.8f}\t"
-                f"{dr.fix2[i]:.8f}\t{dr.plaacllr_x2[i]:.4f}\t{dr.papa_x2[i]:.8f}"
-            )
-            if hmm1.posterior is not None:
-                for j in range(len(hmm1.posterior)):
-                    w(f"\t{hmm1.posterior[j][i]:.4f}")
-            print()
+            columns = [
+                *(gene_id, _table_name(nm), i + 1, AA_NAMES[aa[i]], hmm1.viterbi_path[i], hmm1.map_path[i]),
+                *(_number_text(dr.charge[i], 4), _number_text(dr.hydro[i], 4), _number_text(dr.fi[i], 8)),
+                *(_number_text(dr.plaac_llr[i], 4), _number_text(dr.papa[i], 8), _number_text(dr.fix2[i], 8)),
+                *(_number_text(dr.plaacllr_x2[i], 4), _number_text(dr.papa_x2[i], 8)),
+                *(_number_text(probabilities[i], 4) for probabilities in hmm1.posterior or []),
+            ]
+            print(*columns, sep="\t")
         print("########################################################")
 
 

@@ -3,22 +3,33 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any
 
 import matplotlib
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
+from matplotlib.layout_engine import PlaceHolderLayoutEngine
 from matplotlib.patches import Rectangle
+from matplotlib.text import Annotation
 from matplotlib.textpath import text_to_path
 from matplotlib.transforms import blended_transform_factory, offset_copy
 
 from sparrow.sparrow_exceptions import SparrowException
 from sparrow.visualize.proteinvis._checks import _check_positive
-from sparrow.visualize.proteinvis._draw_tracks import _draw_heatmap, _draw_track, _show_x_axis
+from sparrow.visualize.proteinvis._draw_tracks import (
+    _draw_heatmap,
+    _draw_track,
+    _keep_edge_lines_whole,
+    _show_x_axis,
+    _space_residue_numbers,
+)
+from sparrow.visualize.proteinvis._labels import _fit_labels_across, _make_room_for_labels, _row_height_pt
 from sparrow.visualize.proteinvis._sequence_layout import (
     _draw_sequence_text,
     _lay_out_sequence,
@@ -26,15 +37,16 @@ from sparrow.visualize.proteinvis._sequence_layout import (
     _warn_if_sequence_spills,
 )
 from sparrow.visualize.proteinvis._style import (
-    _EDITABLE_TEXT,
+    _FIGURE_COLOR,
     _POINTS_PER_INCH,
+    _SAVING_SETTINGS,
     DEFAULT_DPI,
     DEFAULT_FIGURE_WIDTH_IN,
     DEFAULT_FONT_SIZE_PT,
     FONT_FAMILY,
-    _rc_params,
+    _drawing_style,
 )
-from sparrow.visualize.proteinvis._tracks import GridTrack, SequenceTrack, SiteTrack
+from sparrow.visualize.proteinvis._tracks import DomainTrack, GridTrack, LinearTrack, SequenceTrack, SiteTrack
 from sparrow.visualize.proteinvis._visual_protein import VisualProtein
 
 # The space around the whole figure, between the tracks of one protein, and
@@ -62,6 +74,9 @@ _SITE_AXIS_DROP_PT = 6.0
 # The height a figure is made at before its tracks are laid out, in inches;
 # it is replaced by the height they need
 _PROVISIONAL_HEIGHT_IN = 4.0
+
+# The file formats that cannot hold anything partly transparent
+_FORMATS_WITHOUT_TRANSPARENCY = ("eps", "ps")
 
 
 def _text_width_pt(text: str, font_size_pt: float) -> float:
@@ -206,14 +221,20 @@ def _place_tracks(
 
     left_in = margins.left_pt / _POINTS_PER_INCH
     axes_width_in = width_in - left_in - margins.right_pt / _POINTS_PER_INCH
-    for protein_index in range(len(proteins)):
-        for ax, top_in, track_height_in in zip(axes[protein_index], tops_in[protein_index], heights_in[protein_index]):
+    label_x = -margins.label_offset_pt / _POINTS_PER_INCH / axes_width_in
+    for protein_index, protein in enumerate(proteins):
+        for track, ax, top_in, track_height_in in zip(
+            protein.tracks, axes[protein_index], tops_in[protein_index], heights_in[protein_index]
+        ):
             bottom_in = height_in - top_in - track_height_in
             ax.set_position(
                 (left_in / width_in, bottom_in / height_in, axes_width_in / width_in, track_height_in / height_in)
             )
-            # every track's label ends the same distance left of the tracks, clear of all their tick labels
-            ax.yaxis.set_label_coords(-margins.label_offset_pt / _POINTS_PER_INCH / axes_width_in, 0.5)
+            # every track's label ends the same distance left of the tracks, clear of all their tick labels, and
+            # is level with the middle of the track, before any extra height for its sites' or domains' labels
+            has_extra_height = isinstance(track, (DomainTrack, SiteTrack))
+            label_y = ax.transLimits.transform((0, 0.5))[1] if has_extra_height else 0.5
+            ax.yaxis.set_label_coords(label_x, label_y)
 
 
 def _draw_protein_name(figure: Figure, protein: VisualProtein, first_axes: Axes, font_size_pt: float) -> None:
@@ -337,11 +358,19 @@ def _draw_proteins(
             "wider, or the labels shorter."
         )
     residue_width_pt = axes_width_pt / longest
+    _space_residue_numbers(all_axes[-1], axes_width_pt, _text_width_pt(str(longest), font_size_pt), font_size_pt)
 
-    # 3. lay out each sequence track, whose height depends on the width of a
-    # residue. Each layout is kept by the axes it is for, not by its track, since
-    # one track can be added to several proteins, each with its own sequence
+    # 3. work out how tall each track is. A sequence track's height depends on
+    # the width of a residue, and so does that of a site track, whose labels may
+    # take several rows. Each sequence's layout is kept by the axes it is for, not
+    # by its track, since one track can be added to several proteins, each with
+    # its own sequence
     sequence_texts: dict[Axes, list[_RegionText]] = {}
+    # labels of sites and domains can reach from the track labels to the right margin
+    label_room_pt = (
+        margins.left_pt - margins.label_offset_pt,
+        (figure_width_in - _MARGIN_IN) * _POINTS_PER_INCH,
+    )
     heights_in: list[list[float]] = []
     for protein, protein_axes in zip(proteins, axes):
         protein_heights = []
@@ -351,6 +380,15 @@ def _draw_proteins(
                 _warn_if_sequence_spills(track, texts)
                 sequence_texts[ax] = texts
                 protein_heights.append(height_in)
+            elif isinstance(track, (DomainTrack, SiteTrack)):
+                labels = [text for text in ax.texts if isinstance(text, Annotation)]
+                _fit_labels_across(
+                    labels, residue_width_pt, margins.left_pt, label_room_pt, on_rows=isinstance(track, SiteTrack)
+                )
+                protein_heights.append(_make_room_for_labels(ax, labels, track.height_in))
+            elif isinstance(track, GridTrack):
+                row_name_height_in = _row_height_pt(ax.get_yticklabels()) / _POINTS_PER_INCH
+                protein_heights.append(max(track.row_height_in, row_name_height_in) * track.n_rows)
             else:
                 protein_heights.append(track.height_in)
         heights_in.append(protein_heights)
@@ -358,12 +396,14 @@ def _draw_proteins(
     # 4. stack the tracks at their heights, then add what is placed relative
     # to them, or needs the width of a residue
     _place_tracks(figure, proteins, axes, heights_in, margins, font_size_pt)
-    for protein, protein_axes in zip(proteins, axes):
-        for track, ax in zip(protein.tracks, protein_axes):
+    for protein, protein_axes, protein_heights in zip(proteins, axes, heights_in):
+        for track, ax, height_in in zip(protein.tracks, protein_axes, protein_heights):
             if isinstance(track, SequenceTrack):
                 _draw_sequence_text(ax, figure, track, sequence_texts[ax])
             elif isinstance(track, GridTrack):
-                _draw_heatmap(ax, track, residue_width_pt)
+                _draw_heatmap(ax, track, residue_width_pt, height_in / track.n_rows)
+            elif isinstance(track, (DomainTrack, LinearTrack)):
+                _keep_edge_lines_whole(ax, axes_width_pt, height_in * _POINTS_PER_INCH)
         _draw_protein_name(figure, protein, protein_axes[0], font_size_pt)
         _draw_highlights(figure, protein, protein_axes)
 
@@ -385,8 +425,10 @@ def plot_proteins(
     Residue 1 is on the left. Every protein is drawn on the same scale, so a
     shorter protein ends before the right edge, and the residue numbers are
     written once, under the last track. The figure is as wide as you ask,
-    and as tall as its tracks: each track is the height it was made with, and
-    the space for the labels is measured, so every label fits.
+    and as tall as its tracks: each track is the height it was made with, or
+    taller if its labels need it. The space for the labels is measured, so none
+    is cut off, and the labels of nearby sites are put on rows so they do not
+    overlap. The figure looks the same whatever your own matplotlib settings.
 
     Parameters
     ----------
@@ -395,11 +437,12 @@ def plot_proteins(
     figure_width_in : float, optional
         The width of the figure, in inches. Default 6.5.
     font_size_pt : float, optional
-        The size of every label, in points. Default 6. A sequence track and a
-        domain track can set their own.
+        The size of every label, in points. Default 6. Sequence,
+        domain and site tracks can set their own.
     dpi : float, optional
         The figure's resolution on screen, in dots per inch. Default 300. A
-        PDF or SVG is drawn as shapes and text, whatever this is.
+        PDF or SVG is drawn as shapes and text, whatever this is, apart from
+        the heatmap of a protein so long that several residues share a dot.
 
     Returns
     -------
@@ -411,8 +454,9 @@ def plot_proteins(
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If there are no proteins, a protein has no tracks, a track does not
-        fit its protein, or the figure is too narrow for its labels.
+        If there are no proteins, or something that is not a VisualProtein, a
+        protein has no tracks, a track does not fit its protein, or the figure
+        is too narrow for its labels.
 
     Warns
     -----
@@ -420,6 +464,11 @@ def plot_proteins(
         If a region of a sequence track is narrower than one letter, so its
         sequence spills out of it.
     """
+    if not isinstance(proteins, (VisualProtein, Iterable)):
+        raise SparrowException(
+            f"proteins must be a VisualProtein or a list of them, not a {type(proteins).__name__}. A sparrow Protein "
+            "makes one with protein.visualize.visual_protein(), or is drawn with protein.visualize.show_protein()."
+        )
     protein_list = [proteins] if isinstance(proteins, VisualProtein) else list(proteins)
     if not protein_list:
         raise SparrowException("There are no proteins to plot.")
@@ -435,11 +484,19 @@ def plot_proteins(
     # backend when it makes its first figure, and a backend can change
     # rcParams as it loads: Jupyter's inline backend turns on interactive
     # mode, which shows each figure under its cell. Made inside the
-    # rc_context, that change would be undone as the context ends, and no
-    # later figure in the notebook would be shown.
-    figure = plt.figure(figsize=(figure_width_in, _PROVISIONAL_HEIGHT_IN), dpi=dpi)
+    # style, that change would be undone as the style ends, and no later
+    # figure in the notebook would be shown. What your own settings would
+    # change about the figure itself is therefore set here. Its layout engine
+    # does nothing, since the tracks are placed by hand. With none at all,
+    # saving the figure would give it the one your settings ask for.
+    figure = plt.figure(
+        figsize=(figure_width_in, _PROVISIONAL_HEIGHT_IN),
+        dpi=dpi,
+        facecolor=_FIGURE_COLOR,
+        layout=PlaceHolderLayoutEngine(adjust_compatible=True, colorbar_gridspec=True),
+    )
     try:
-        with matplotlib.rc_context(_rc_params(font_size_pt)):
+        with _drawing_style(font_size_pt):
             axes = _draw_proteins(figure, protein_list, figure_width_in, font_size_pt)
     except BaseException:
         # a figure that could not be drawn is not left open in pyplot, where a
@@ -447,6 +504,34 @@ def plot_proteins(
         plt.close(figure)
         raise
     return figure, axes
+
+
+@contextmanager
+def _solid_highlights(figure: Figure) -> Iterator[None]:
+    """While it lasts, draw a figure's highlights in the solid color each looks on white.
+
+    Parameters
+    ----------
+    figure : matplotlib.figure.Figure
+        The figure.
+
+    Yields
+    ------
+    None
+    """
+    bands = [artist for artist in figure.artists if isinstance(artist, Rectangle) and artist.get_alpha() is not None]
+    originals = [(band, to_rgba(band.get_facecolor()), band.get_alpha()) for band in bands]
+    for band, (red, green, blue, opacity), _ in originals:
+        band.set_alpha(None)
+        # what is behind a highlight is white, so its color is mixed with that
+        on_white = (1 - opacity * (1 - red), 1 - opacity * (1 - green), 1 - opacity * (1 - blue))
+        band.set_facecolor(on_white)
+    try:
+        yield
+    finally:
+        for band, color, alpha in originals:
+            band.set_facecolor(color)
+            band.set_alpha(alpha)
 
 
 def save_figure(figure: Figure, path: str | os.PathLike[str], **savefig_kwargs: Any) -> None:
@@ -457,6 +542,9 @@ def save_figure(figure: Figure, path: str | os.PathLike[str], **savefig_kwargs: 
     its text editable only if your own matplotlib settings say so. This saves
     it as TrueType (Type 42) in a PDF or PostScript file and as text in an
     SVG, whatever your settings.
+
+    EPS and PostScript files cannot hold anything partly transparent, so in
+    them each highlight is the solid color it looks on white.
 
     Parameters
     ----------
@@ -469,5 +557,10 @@ def save_figure(figure: Figure, path: str | os.PathLike[str], **savefig_kwargs: 
         Anything else ``figure.savefig`` takes, such as ``dpi`` or
         ``transparent``.
     """
-    with matplotlib.rc_context(_EDITABLE_TEXT):
+    file_format = savefig_kwargs.get("format")
+    if file_format is None and isinstance(path, (str, os.PathLike)):
+        file_format = os.path.splitext(path)[1].lstrip(".")
+    has_transparency = str(file_format).lower() not in _FORMATS_WITHOUT_TRANSPARENCY
+
+    with matplotlib.rc_context(_SAVING_SETTINGS), nullcontext() if has_transparency else _solid_highlights(figure):
         figure.savefig(path, **savefig_kwargs)

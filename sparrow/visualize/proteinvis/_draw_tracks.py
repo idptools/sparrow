@@ -14,9 +14,13 @@ import matplotlib
 import numpy as np
 import numpy.typing as npt
 from matplotlib.axes import Axes
+from matplotlib.backend_bases import RendererBase
 from matplotlib.colors import Normalize
+from matplotlib.image import AxesImage
+from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from matplotlib.ticker import MaxNLocator
+from matplotlib.transforms import Bbox, TransformedBbox
 
 from sparrow.visualize.proteinvis._features import Domain
 from sparrow.visualize.proteinvis._style import (
@@ -47,9 +51,28 @@ _Y_TICK_INTERVALS = 4
 # The steps matplotlib may space ticks by, on either axis: 1, 2, 2.5 or 5 times a power of ten
 _TICK_STEPS = (1, 2, 2.5, 5, 10)
 
-# How far zero must be from both limits of a linear track, as a fraction of its
-# range, to be given a tick of its own between them
-_ZERO_TICK_CLEARANCE = 0.25
+# How far zero must be from both limits of a linear track to be given a tick of
+# its own between them, in multiples of the font size: the whole of a limit's
+# label, which sits within the track, and half of zero's
+_ZERO_TICK_CLEARANCE = 1.5
+
+# The size of the dot that marks a value with none either side of it, in
+# multiples of the width of the line, so it stands out from one
+_LONE_VALUE_SIZE = 2.0
+
+# The most intervals the residue numbers divide the residue axis into, and the
+# least space between one number and the next, in multiples of the font size
+_MOST_RESIDUE_INTERVALS = 10
+_RESIDUE_NUMBER_GAP = 1.0
+
+# The room given to a line along the very edge of a track, beyond half its own
+# width, in points: matplotlib rounds both the line and the edge it is cut off
+# at to whole pixels, which can otherwise take a pixel off the line
+_EDGE_ROUNDING_PT = 0.75
+
+# A residue with no value in a heatmap: transparent, and white where a file
+# format has no transparency
+_BLANK_CELL = (255, 255, 255, 0)
 
 # A heatmap is saved as an image, and Preview - like anything else that draws a
 # PDF with Apple's PDFKit - smooths an image it enlarges, whatever the PDF asks,
@@ -256,27 +279,46 @@ def _rounded_limits(values: npt.NDArray[np.float64], include_zero: bool) -> tupl
     return float(ticks[0]), float(ticks[-1])
 
 
-def _y_ticks(lower: float, upper: float) -> list[float]:
+def _y_ticks(lower: float, upper: float, zero_clearance: float) -> list[float]:
     """The ticks of a linear track: its two limits, and zero if it lies well between them.
 
     Parameters
     ----------
     lower, upper : float
         The limits of the y-axis.
+    zero_clearance : float
+        How far zero must be from both limits for its label to clear theirs,
+        as a fraction of the height of the track.
 
     Returns
     -------
     list of float
         The ticks, lowest first.
     """
-    # zero is labelled only far enough from both limits that its label clears theirs
-    clearance = _ZERO_TICK_CLEARANCE * (upper - lower)
+    clearance = zero_clearance * (upper - lower)
     if lower + clearance <= 0 <= upper - clearance:
         return [lower, 0.0, upper]
     return [lower, upper]
 
 
-def _draw_linear_track(ax: Axes, track: LinearTrack) -> None:
+def _lone_values(values: npt.NDArray[np.float64]) -> npt.NDArray[np.bool_]:
+    """Find the values with none either side of them, which a line through the values leaves out.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        One value for each residue, NaN where there is none.
+
+    Returns
+    -------
+    numpy.ndarray
+        True for each such residue.
+    """
+    has_value = np.concatenate(([False], ~np.isnan(values), [False]))
+    return has_value[1:-1] & ~has_value[:-2] & ~has_value[2:]
+
+
+def _draw_linear_track(ax: Axes, track: LinearTrack, font_size_pt: float) -> None:
     """Draw a linear track: its values, as a line or bars, on a y-axis of their own.
 
     Parameters
@@ -285,10 +327,23 @@ def _draw_linear_track(ax: Axes, track: LinearTrack) -> None:
         The track's axes.
     track : LinearTrack
         The track.
+    font_size_pt : float
+        The size of every label in the figure, in points.
     """
     residues = np.arange(1, len(track.values) + 1)
     if track.plot_type == "line":
         ax.plot(residues, track.values, color=track.color, linewidth=track.line_width_pt)
+        lone = _lone_values(track.values)
+        if lone.any():
+            ax.plot(
+                residues[lone],
+                track.values[lone],
+                color=track.color,
+                linestyle="none",
+                marker="o",
+                markersize=_LONE_VALUE_SIZE * track.line_width_pt,
+                markeredgewidth=0,
+            )
     else:
         ax.bar(residues, track.values, width=1.0, color=track.color, linewidth=0)
 
@@ -297,7 +352,12 @@ def _draw_linear_track(ax: Axes, track: LinearTrack) -> None:
     else:
         lower, upper = _rounded_limits(track.values, include_zero=track.plot_type == "bar")
     ax.set_ylim(lower, upper)
-    ax.set_yticks(_y_ticks(lower, upper))
+    zero_clearance = _ZERO_TICK_CLEARANCE * font_size_pt / (track.height_in * _POINTS_PER_INCH)
+    ax.set_yticks(_y_ticks(lower, upper, zero_clearance))
+    # every tick is labelled with its whole value. matplotlib would otherwise
+    # write a factor such as 1e6 once, above the track, where it is cut off or
+    # sits on the track above
+    ax.ticklabel_format(axis="y", style="plain", useOffset=False)
     # the labels of the two limits sit within the track, the lower one above its
     # tick and the upper one below its tick, so they clear the labels of the
     # tracks above and below
@@ -343,6 +403,7 @@ def _grid_colors(track: GridTrack) -> npt.NDArray[np.uint8]:
         lower, upper = track.limits[row_index]
         colormap = matplotlib.colormaps[track.colormaps[row_index]]
         colors[row_index] = colormap(Normalize(vmin=lower, vmax=upper)(track.values[row_index]), bytes=True)
+    colors[np.isnan(track.values)] = _BLANK_CELL
     return colors
 
 
@@ -362,7 +423,35 @@ def _heatmap_pixels_across(length_in: float) -> int:
     return max(1, math.ceil(length_in * _HEATMAP_PIXELS_PER_INCH))
 
 
-def _draw_heatmap(ax: Axes, track: GridTrack, residue_width_pt: float) -> None:
+class _Heatmap(AxesImage):
+    """The image of a heatmap, which shows every residue whatever resolution it is drawn at.
+
+    Where a residue is at least a pixel wide, the image is drawn as it is, so
+    a PDF or SVG holds each cell exactly, in line with its residue and with no
+    seams between them. Narrower than that, some residues would get no pixel
+    at all, so each pixel is an average of the residues it covers. Which it is
+    depends on the resolution, so it is decided each time the image is drawn,
+    since a figure can be saved at another resolution than it was made at.
+    """
+
+    def draw(self, renderer: RendererBase) -> None:
+        """Draw the image.
+
+        Parameters
+        ----------
+        renderer : matplotlib.backend_bases.RendererBase
+            What matplotlib is drawing the figure with.
+        """
+        first_edge, last_edge = self.get_extent()[:2]
+        width_px = self.get_window_extent(renderer).width * renderer.get_image_magnification()
+        interpolation = "none" if width_px >= last_edge - first_edge else "hanning"
+        # set only if it changes, since setting it tells pyplot to draw the figure again
+        if interpolation != self.get_interpolation():
+            self.set_interpolation(interpolation)
+        super().draw(renderer)
+
+
+def _draw_heatmap(ax: Axes, track: GridTrack, residue_width_pt: float, row_height_in: float) -> None:
     """Draw a grid track's heatmap, each row of values as a strip of color.
 
     Parameters
@@ -373,20 +462,49 @@ def _draw_heatmap(ax: Axes, track: GridTrack, residue_width_pt: float) -> None:
         The track.
     residue_width_pt : float
         The width of a residue, in points.
+    row_height_in : float
+        The height each row is drawn at, in inches.
     """
     n_residues = track.values.shape[1]
     colors = _grid_colors(track)
 
     # each cell is a block of identical pixels, so a viewer that smooths the
     # image blurs only the edge of each cell (see _HEATMAP_PIXELS_PER_INCH)
-    pixels_per_row = _heatmap_pixels_across(track.row_height_in)
+    pixels_per_row = _heatmap_pixels_across(row_height_in)
     pixels_per_residue = _heatmap_pixels_across(residue_width_pt / _POINTS_PER_INCH)
     blocks = np.repeat(np.repeat(colors, pixels_per_row, axis=0), pixels_per_residue, axis=1)
 
     # drawn as one image, residue i spanning i - 0.5 to i + 0.5, and the first
-    # row on top. With no interpolation, a PDF or SVG holds the image as it is,
-    # so each cell lines up with its residue, with no seams between cells
-    ax.imshow(blocks, extent=(0.5, n_residues + 0.5, track.n_rows, 0), aspect="auto", interpolation="none")
+    # row on top. Without resample, a pixel that covers several residues is
+    # the color of only some of them
+    heatmap = _Heatmap(ax, extent=(0.5, n_residues + 0.5, track.n_rows, 0), interpolation="none", resample=True)
+    heatmap.set_data(blocks)
+    heatmap.set_clip_path(ax.patch)
+    ax.add_image(heatmap)
+
+
+def _keep_edge_lines_whole(ax: Axes, width_pt: float, height_pt: float) -> None:
+    """Let the lines along the very edge of a track be drawn at their whole width.
+
+    matplotlib cuts off what is drawn past a track's edges, which is half the
+    width of a line that runs along one, such as a disorder of 1, or the end
+    of a domain at the last residue. Here each line has the room to be whole.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The track's axes, laid out.
+    width_pt, height_pt : float
+        Their size, in points.
+    """
+    for artist in [*ax.lines, *ax.patches]:
+        is_dots = isinstance(artist, Line2D) and artist.get_linestyle() == "None"
+        half_width_pt = (artist.get_markersize() if is_dots else artist.get_linewidth()) / 2
+        if half_width_pt > 0:
+            room_pt = half_width_pt + _EDGE_ROUNDING_PT
+            across, up = room_pt / width_pt, room_pt / height_pt
+            room = Bbox.from_extents(-across, -up, 1 + across, 1 + up)
+            artist.set_clip_box(TransformedBbox(room, ax.transAxes))
 
 
 def _draw_track(ax: Axes, track: Track, protein: VisualProtein, font_size_pt: float) -> None:
@@ -413,7 +531,7 @@ def _draw_track(ax: Axes, track: Track, protein: VisualProtein, font_size_pt: fl
     elif isinstance(track, SiteTrack):
         _draw_site_track(ax, track, protein, font_size_pt)
     elif isinstance(track, LinearTrack):
-        _draw_linear_track(ax, track)
+        _draw_linear_track(ax, track, font_size_pt)
     elif isinstance(track, GridTrack):
         _draw_grid_track(ax, track)
     else:
@@ -437,4 +555,22 @@ def _show_x_axis(ax: Axes, show: bool) -> None:
     ax.tick_params(axis="x", bottom=show, labelbottom=show)
     if show:
         ax.set_xlabel("Residue")
-        ax.xaxis.set_major_locator(MaxNLocator(integer=True, steps=list(_TICK_STEPS)))
+
+
+def _space_residue_numbers(ax: Axes, axis_width_pt: float, number_width_pt: float, font_size_pt: float) -> None:
+    """Number the residue axis at round numbers, as many as fit without running together.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes of any track, since they share the residue axis.
+    axis_width_pt : float
+        The width of the residue axis, in points.
+    number_width_pt : float
+        The width of the longest residue number, in points.
+    font_size_pt : float
+        The size of every label in the figure, in points.
+    """
+    intervals_that_fit = math.floor(axis_width_pt / (number_width_pt + _RESIDUE_NUMBER_GAP * font_size_pt))
+    n_intervals = min(max(intervals_that_fit, 1), _MOST_RESIDUE_INTERVALS)
+    ax.xaxis.set_major_locator(MaxNLocator(n_intervals, integer=True, steps=list(_TICK_STEPS)))

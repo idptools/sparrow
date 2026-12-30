@@ -76,6 +76,60 @@ A second review compared every value computed for one protein and for a batch. T
 * `sparrow.batch` takes any `batch_size` from 1 up. metapredict takes only powers of two from 32 up, so 16 used to fail after the networks had run; it is now given the next size up that it takes. sparrow now needs metapredict 3.1.1 or newer, the first version whose batch functions take a batch size.
 * `batch_predict` gives each copy of a repeated sequence its own array, so changing one no longer changes the other.
 
+### Fixed — problems found in a review of the plots and sequence displays
+
+Each fix has a test that fails without it.
+
+**Plots that showed the wrong thing, or left something out**
+
+* **Large and small values are labelled in full.** The y-axis of a track of values such as 2,000,000 or 0.00002 was labelled 2, because the power of ten matplotlib writes beside the axis was cut off.
+* **A kappa profile has a gap where kappa is undefined.** A window without both charges was drawn as a kappa of -1. The axis now always runs from 0 to 1.
+* **A value with NaN either side of it is drawn as a dot.** A line needs two points, so it used to be left out.
+* **Values outside `y_limits` are warned of**, with how many there are. They used to be cut off without a word.
+* **Heatmaps show every residue of a long protein.** Where residues were narrower than the dots of a PNG, some were not drawn at all: about 60% of them for 5,000 residues. Each dot is now an average of the residues it covers, whatever resolution the figure is saved at.
+* **Highlights are pale in EPS and PostScript files too.** Neither can hold anything partly transparent, so highlights came out in their full color, solid red by default. `save_figure` now draws them in the color they look on white.
+* **The same analysis drawn twice says which is which.** Two NCPR profiles with different windows were both labelled NCPR. The arguments that differ are now written under the label.
+
+**Labels and lines**
+
+* **The labels of nearby sites go on rows** rather than being written over one another, and no label is cut off at the edge of the figure or runs into the next track. A track is drawn taller than it was made if its labels need it, so some figures are slightly taller than before.
+* The names of a heatmap's rows no longer overlap in larger fonts, and residue numbers no longer run together in narrow figures.
+* Lines at the very edge of a track, such as a disorder of 1 or the end of a domain at the last residue, are drawn at their full width rather than half of it.
+* **A figure looks the same whatever your own matplotlib settings.** With `dark_background`, for example, it was black lines on black.
+
+**Sequences and alignments**
+
+* `display_msa` lines the sequences up however long their names are, where a name over 10 characters used to push its sequence along. `html=True` shows an alignment, with names and 50 columns to a line, rather than one sequence after another.
+* `show_sequence` counts its blocks from the start of each line, so they line up when `newline` is not a multiple of `blocksize`. It warns of positions that are not in the sequence, and a header such as `>P1 <human>` is shown in full.
+
+**Smaller things**
+
+* A track keeps its own copy of the values it is given, so changing the track no longer changes your array.
+* Several wrong inputs, such as a number where a list is needed, gave whatever error Python happened to raise. They now give a `SparrowException` that says what was expected.
+
+### Fixed — PLAAC, checked against the original program
+
+The port was run against the original Java program (https://github.com/whitehead/plaac, just after version 1.1.0) on 5,880 yeast proteins, short fragments, and other settings. Every score and every prion-like domain is the same, apart from rounding in the last decimal. *Differences from the original PLAAC*, in the power-user guide to annotations, lists everything that differs on purpose. Each fix has a test, and a table from the original program is now one of the tests.
+
+**Bugs in the original that the port had copied**
+
+* **The mean charge had the wrong sign.** `fi_mean_charge`, and `mean_charge` and `charge` in `disorder`, counted D and E as +1 and K and R as -1. They now have the usual signs. FoldIndex is unchanged, since it uses the size of the charge.
+* **FoldIndex never found disorder in a protein of 40 residues or fewer with an even number of residues.** `fi_num_disordered` and `fi_max_run` were always 0 for them.
+* **Where several windows have the same highest score, the first is used.** Rounding error used to decide, so `llr_start` and `core_start` could differ between computers. No scores change.
+* A protein with no prion-like domain has a `prd_score` of NaN rather than 0, and one with no PAPA window has a `papa_seq` of `"-"` rather than its first 20 residues.
+* `prd_start_seq` and `prd_end_seq` no longer run past the ends of a domain shorter than 15 residues.
+* `highest_scoring_subseq`, which could miss the best stretch when the shortest and longest lengths differed, is replaced by `highest_scoring_window`, for one length. PLAAC only ever uses one.
+
+**The command line**
+
+* The `PRDcount`, `PRDall` and `PRDothers` columns were missing.
+* A protein with no Q or N has an `MW` of 0, where it said NaN. Missing values are written `NaN`, as the original writes them, not `nan`.
+* A sequence name with tabs in it takes up one column, and can be used in the list for `-p`. An entry with no sequence is left out with `-p` too, rather than stopping the program.
+
+### Added — demo notebooks for all of sparrow
+
+`demos/` now has a notebook for each part of sparrow, and `demos/README.md` lists them. `sparrow_tour.ipynb` covers a little of everything, and new notebooks go through the sequence parameters, the predictors, the polymer models, domains and motifs, and working with whole proteomes. `demo.ipynb` and `demo2.ipynb` in `demos/protein_visualization/`, which no longer ran, are rewritten: the first makes every kind of track by hand, and the second goes from a sequence to its IDRs to a figure. `protein_viz_1.ipynb` and `protein_viz_2.ipynb` are run again with the fixes to the plots above.
+
 ### Added — a check for another package called `sparrow`
 
 An old copy of sparrow, installed under its old name, and the unrelated `sparrow` on PyPI both use the same folder as `idptools-sparrow`, so with two installed Python could run the wrong one without saying so.
@@ -168,7 +222,7 @@ A null model makes sequences that match a natural sequence in what you choose to
 ### Added — `Protein.visualize`, plots of a protein drawn from its own analyses
 
 * **`protein.visualize.show_protein(analyses, signals=, sites=, domains=, sequence=, highlights=)`** draws the protein along its length with `sparrow.visualize.proteinvis`, and returns the figure and the axes of each track. The analyses are named as `sparrow.batch` names them - `"predictor.disorder"`, `{"linear_sequence_profile": {"mode": "NCPR", "window_size": 9}}` - and each is computed and cached by the protein, as when you call it yourself. `save_protein(path, ...)` draws, saves with the text editable and closes the figure, and `visual_protein(...)` builds the tracks without drawing them, to change them or to plot the protein beside others.
-* **How an analysis is drawn follows from what it returns:** a value for each residue is a line on its own y-axis (0 to 1 for a probability, 0 to 100 for pLDDT); a 1 or 0 for each residue is a box over each run of 1s, apart from the phosphorylation predictors', whose 1s are marked as sites; and regions are boxes, converted from the 0-indexed, end-exclusive regions metapredict and the low-complexity analyses return. `available_analyses()` lists the 22 sparrow knows how to label; any other that gives a value for each residue is drawn with its name. An analysis that gives one value for the whole protein, the wrong number of values, or something else is refused, saying which.
+* **How an analysis is drawn follows from what it returns:** a value for each residue is a line on its own y-axis (0 to 1 for a probability, 0 to 100 for pLDDT); a 1 or 0 for each residue is a box over each run of 1s, apart from the phosphorylation predictors', whose 1s are marked as sites; and regions are boxes, converted from the 0-indexed, end-exclusive regions metapredict and the low-complexity analyses return. `available_analyses()` lists the 23 sparrow knows how to label; any other that gives a value for each residue is drawn with its name. An analysis that gives one value for the whole protein, the wrong number of values, or something else is refused, saying which.
 * **Your own data goes in by the label of its track:** `signals` are values, one for each residue; `sites` are residues, as positions, labelled positions or `Site`s; and `domains` are `(start, end)`, `(start, end, label)` or `Domain`s, with overlapping domains on as few rows as they fit on. `sequence` and `highlights` take `"idrs"` for the predicted IDRs, or a list of regions; `tracks` takes tracks made by hand; and `order` sets the order the kinds of track are drawn in.
 * **`proteinvis.SiteTrack`** is new: single residues, each a stem up to a dot above the line for the chain, with a label and color of its own. As the bottom track, the residue axis is drawn a little below it, so the line for the chain does not sit right on the axis.
 * `sparrow.batch` does not take `"visualize"` as a value, and importing sparrow still does not import matplotlib; the accessor imports it when first used. `docs/protein/visualization.rst` documents the accessor, with a table of every analysis it labels, the docs coverage check covers its methods, and `sparrow/tests/test_protein_visualizer.py` tests it.

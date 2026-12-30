@@ -1,5 +1,7 @@
+import html as html_text
 from typing import Dict, List, Literal, Union, cast
 
+from IPython.display import HTML, display
 from protfasta import read_fasta, write_fasta
 
 try:
@@ -14,10 +16,14 @@ except ModuleNotFoundError as error:
     ) from error
 
 from sparrow import Protein
-from sparrow.visualize.sequence_visuals import show_sequence
+from sparrow.visualize.sequence_visuals import _residue_spans
 
 # The character an aligned sequence has where it has no residue
 _GAP = "-"
+
+# How many columns of the alignment display_msa writes on each line of HTML, and its font
+_HTML_COLUMNS = 50
+_HTML_STYLE = "font-family:Courier;font-size:14px"
 
 
 class SequenceAlignment:
@@ -200,23 +206,35 @@ class SequenceAlignment:
 
     def display_msa(self, ljust: int = 10, html: bool = False):
         """
-        Print the multiple sequence alignment using the cached MSA.
+        Show the multiple sequence alignment using the cached MSA.
 
         Parameters
         ----------
         ljust : int, optional
-            The number of spaces to pad the sequence ID, by default 10
+            The least width to pad each sequence ID to, by default 10. IDs longer than this are all padded to the
+            longest, so the sequences always line up.
 
         html : bool, optional
-            Set to True to print the alignment in HTML format, by default False
+            Set to True to show the alignment in a notebook as HTML, each residue colored by its type, with every
+            sequence's residues in the same columns. By default False, which prints one sequence per line.
         """
-        msa = self.alignment
+        rows = [(seq.id.decode(), seq.sequence.decode()) for seq in self.alignment]
+        name_width = max([ljust, *(len(name) for name, _ in rows)])
 
-        for seq in msa:
-            if html:
-                print(seq.id.decode().ljust(ljust), end="")
-                # a gap belongs in an alignment, so it is given a color, without
-                # which show_sequence warns of it as an invalid amino acid
-                show_sequence(seq.sequence.decode(), colors={_GAP: "black"}, bold_residues=[_GAP])
-            else:
-                print(seq.id.decode().ljust(ljust), seq.sequence.decode())
+        if not html:
+            for name, sequence in rows:
+                print(name.ljust(name_width), sequence)
+            return
+
+        # a gap belongs in an alignment, so it is given a color, without
+        # which it is warned of as an invalid amino acid
+        colored = [
+            (html_text.escape(name.ljust(name_width)), _residue_spans(sequence, {_GAP: "black"}, bold_residues=[_GAP]))
+            for name, sequence in rows
+        ]
+        n_columns = max((len(spans) for _, spans in colored), default=0)
+        stretches = [
+            "\n".join(f"{name} {''.join(spans[start : start + _HTML_COLUMNS])}" for name, spans in colored)
+            for start in range(0, n_columns, _HTML_COLUMNS)
+        ]
+        display(HTML(f'<pre style="{_HTML_STYLE}">' + "\n\n".join(stretches) + "</pre>"))

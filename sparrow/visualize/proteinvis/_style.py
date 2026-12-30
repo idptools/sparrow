@@ -1,12 +1,16 @@
 """The look of every figure: its fonts, sizes and colors, and the defaults of each track.
 
-The matplotlib settings a figure is drawn in are made here too, by
-``_rc_params``; they apply only while a figure is drawn or saved.
+The matplotlib settings a figure is drawn and saved in are made here too, by
+``_drawing_style`` and ``_SAVING_SETTINGS``; they apply only while a figure is
+drawn or saved.
 """
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from typing import Any, Literal
+
+import matplotlib.style
 
 # ..............................................................
 # The look of a figure
@@ -29,6 +33,10 @@ DEFAULT_DPI = 300
 #: The color of every line and label
 INK_COLOR = "black"
 
+# The background of a figure. It is set for each figure, since your own
+# settings may make it one that black lines cannot be seen on
+_FIGURE_COLOR = "white"
+
 # The width of the axis lines and ticks, and the length of the ticks, in points
 _AXIS_LINE_WIDTH_PT = 0.75
 _TICK_LENGTH_PT = 2.5
@@ -39,6 +47,10 @@ _TICK_PAD_PT = 2.0
 # Text saved as text rather than as outlines - TrueType (Type 42) in PDF and
 # PostScript, and plain text in SVG - so it can be edited in Illustrator
 _EDITABLE_TEXT: dict[str, Any] = {"pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"}
+
+# A figure is saved with its text editable, and on its own background, which a
+# style such as matplotlib's dark_background would otherwise replace
+_SAVING_SETTINGS: dict[str, Any] = {**_EDITABLE_TEXT, "savefig.facecolor": "auto", "savefig.edgecolor": "auto"}
 
 # ..............................................................
 # Track defaults
@@ -143,3 +155,20 @@ def _rc_params(font_size_pt: float) -> dict[str, Any]:
         "axes.grid": False,
         **_EDITABLE_TEXT,
     }
+
+
+def _drawing_style(font_size_pt: float) -> AbstractContextManager[None]:
+    """The style every figure is drawn in, whatever your own matplotlib settings.
+
+    Parameters
+    ----------
+    font_size_pt : float
+        The size of every label, in points.
+
+    Returns
+    -------
+    context manager
+        While it lasts, matplotlib has its own defaults with
+        :func:`_rc_params` on top; then your settings are put back.
+    """
+    return matplotlib.style.context(["default", _rc_params(font_size_pt)])

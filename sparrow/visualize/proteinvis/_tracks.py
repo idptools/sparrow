@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import warnings
+from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Union
 
 import matplotlib
@@ -10,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 from sparrow.data.amino_acids import AA_COLOR
-from sparrow.sparrow_exceptions import SparrowException
+from sparrow.sparrow_exceptions import SparrowException, SparrowWarning
 from sparrow.visualize.proteinvis._checks import (
     _check_color,
     _check_count,
@@ -42,6 +43,11 @@ from sparrow.visualize.proteinvis._style import (
 if TYPE_CHECKING:
     from sparrow.visualize.proteinvis._visual_protein import VisualProtein
 
+# How far outside a linear track's y_limits a value can be, as a fraction of
+# their range, and still count as within them, since a prediction that ends at
+# 1 can be over it by the rounding of 32-bit floats
+_LIMIT_ROUNDING = 1e-6
+
 
 class DomainTrack:
     """A track of domains: boxes on a line that stands for the chain.
@@ -54,7 +60,8 @@ class DomainTrack:
     name : str, optional
         The track's label, written to its left. Default ``''``, none.
     height_in : float, optional
-        The track's height, in inches. Default 0.3.
+        The track's height, in inches. Default 0.3. It is drawn taller if
+        labels above or below their boxes need more.
     show_backbone : bool, optional
         Whether to draw the line that stands for the chain, from residue 1 to
         the last. Default True.
@@ -160,12 +167,15 @@ class DomainTrack:
 class SiteTrack:
     """A track of single residues, such as phosphosites or mutations, each a stem and a dot above the chain.
 
+    Labels that would overlap are written on rows, one above another.
+
     Parameters
     ----------
     name : str, optional
         The track's label, written to its left. Default ``''``, none.
     height_in : float, optional
-        The track's height, in inches. Default 0.3.
+        The track's height, in inches. Default 0.3. It is drawn taller if
+        its labels need more, as several rows of them do.
     show_backbone : bool, optional
         Whether to draw the line that stands for the chain, from residue 1 to
         the last. Default True.
@@ -263,7 +273,9 @@ class LinearTrack:
         here, if the values have them.
     values : array_like of float
         One value for each residue of the protein, in order. A residue with no
-        value can be NaN, and the line breaks there.
+        value can be NaN, and the line breaks there; a value with none either
+        side of it is drawn as a dot. They can all be NaN if you give
+        ``y_limits``.
     plot_type : {'line', 'bar'}, optional
         Draw the values as a line (the default), or as one bar for each
         residue, from zero.
@@ -281,6 +293,11 @@ class LinearTrack:
     ------
     sparrow.sparrow_exceptions.SparrowException
         If any of these is not as described.
+
+    Warns
+    -----
+    sparrow.sparrow_exceptions.SparrowWarning
+        If any value is outside ``y_limits``, and so cut off.
     """
 
     def __init__(
@@ -300,7 +317,9 @@ class LinearTrack:
         _check_color(color, "A linear track's color")
 
         self.name = name
-        self.values = _per_residue_values(values, f"The values of linear track {name!r}")
+        self.values = _per_residue_values(
+            values, f"The values of linear track {name!r}", may_be_all_nan=y_limits is not None
+        )
         if self.values.ndim != 1:
             raise SparrowException(
                 f"The values of linear track {name!r} must be one value for each residue, not an array of shape "
@@ -311,6 +330,18 @@ class LinearTrack:
         self.line_width_pt = _check_positive(line_width_pt, "A linear track's line_width_pt")
         self.y_limits = None if y_limits is None else _check_limits(y_limits, "A linear track's y_limits")
         self.height_in = _check_positive(height_in, "A linear track's height_in")
+
+        if self.y_limits is not None:
+            lower, upper = self.y_limits
+            rounding = _LIMIT_ROUNDING * (upper - lower)
+            n_cut_off = np.count_nonzero((self.values < lower - rounding) | (self.values > upper + rounding))
+            if n_cut_off > 0:
+                warnings.warn(
+                    f"{n_cut_off} of the {len(self.values)} values of linear track {name!r} are outside its y_limits "
+                    f"{self.y_limits}, so they are cut off.",
+                    SparrowWarning,
+                    stacklevel=2,
+                )
 
     def validate(self, protein: VisualProtein) -> None:
         """Check that there is one value for each residue of ``protein``.
@@ -354,7 +385,8 @@ class GridTrack:
     row_names : sequence of str or None, optional
         The name of each row, written to its left. Default None, no names.
     row_height_in : float, optional
-        The height of each row, in inches. Default 0.1.
+        The height of each row, in inches. Default 0.1. Rows are drawn
+        taller if their names need more.
 
     Raises
     ------
@@ -422,6 +454,11 @@ class GridTrack:
             If there is not one name, or one for each row, or matplotlib has
             no colormap of a name.
         """
+        if not isinstance(colormaps, Iterable):
+            raise SparrowException(
+                f"The colormaps of grid track {self.name!r} must be names matplotlib has, such as 'viridis', not "
+                f"{colormaps!r}."
+            )
         names = [colormaps] * n_rows if isinstance(colormaps, str) else list(colormaps)
         if len(names) != n_rows:
             raise SparrowException(

@@ -24,6 +24,7 @@ GROUPS = ("domains", "sites", "analyses", "signals", "tracks", "sequence")
 
 # What sequence= and highlights= take to mean each predicted IDR
 _IDRS = "idrs"
+_REGIONS_TAKEN = f"{_IDRS!r} or a list of (start, end) regions"
 
 # A domain given as a tuple is (start, end) or (start, end, label)
 _DOMAIN_TUPLE_LENGTHS = (2, 3)
@@ -60,7 +61,8 @@ def _checked_order(order: Sequence[str], given: Sequence[str]) -> list[str]:
         If ``order`` names a kind that does not exist, names one twice, or
         leaves out one that was given.
     """
-    if isinstance(order, str) or len(set(order)) != len(order) or not set(order) <= set(GROUPS):
+    is_list = isinstance(order, Sequence) and not isinstance(order, str)
+    if not is_list or not all(group in GROUPS for group in order) or len(set(order)) != len(order):
         raise SparrowException(f"order must name each of {GROUPS} at most once, not {order!r}.")
     left_out = [group for group in given if group not in order]
     if left_out:
@@ -94,6 +96,27 @@ def _checked_mapping(value: Mapping[str, _Contents], group: str) -> Mapping[str,
             f"not a {type(value).__name__}."
         )
     return value
+
+
+def _check_is_list(value: object, what: str, contents: str) -> None:
+    """Check that an argument is a list, or anything else that can be gone through, apart from a string.
+
+    Parameters
+    ----------
+    value : object
+        What was given.
+    what : str
+        The argument it was given as, for the error message.
+    contents : str
+        What it can be, for the error message.
+
+    Raises
+    ------
+    sparrow.sparrow_exceptions.SparrowException
+        If ``value`` is a string, or cannot be gone through.
+    """
+    if isinstance(value, str) or not isinstance(value, Iterable):
+        raise SparrowException(f"{what} can be {contents}, not {value!r}.")
 
 
 def _is_tuple_like(item: object) -> bool:
@@ -288,6 +311,7 @@ def _highlights(protein: Protein, highlights: HighlightsInput) -> list[Highlight
         return []
     if isinstance(highlights, str):
         return [Highlight(start, end) for start, end in _regions(protein, highlights, "highlights")]
+    _check_is_list(highlights, "highlights", _REGIONS_TAKEN)
     checked = []
     for item in highlights:
         if isinstance(item, Highlight):
@@ -318,13 +342,12 @@ def _regions(protein: Protein, regions: RegionsInput, what: str) -> list[tuple[i
     Raises
     ------
     sparrow.sparrow_exceptions.SparrowException
-        If ``regions`` is a string other than ``'idrs'``, or a region is not
-        a ``(start, end)`` pair.
+        If ``regions`` is neither ``'idrs'`` nor a list, or a region is not a
+        ``(start, end)`` pair.
     """
-    if isinstance(regions, str):
-        if regions != _IDRS:
-            raise SparrowException(f"{what} can be {_IDRS!r} or a list of (start, end) regions, not {regions!r}.")
+    if isinstance(regions, str) and regions == _IDRS:
         # metapredict's IDRs count from 0 and leave out their end
         boundaries = protein.predictor.disorder_domains(return_boundaries=True)
         return [(int(start) + 1, int(end)) for start, end in boundaries]
+    _check_is_list(regions, what, _REGIONS_TAKEN)
     return [_region(item, what) for item in regions]

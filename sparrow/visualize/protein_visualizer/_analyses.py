@@ -8,13 +8,15 @@ each 1), and a list of regions is a box over each.
 from __future__ import annotations
 
 import numbers
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
 from sparrow.batching import _Request
+from sparrow.properties.patterning import KAPPA_UNDEFINED
 from sparrow.sparrow_exceptions import SparrowException
 from sparrow.visualize.protein_visualizer._inputs import _domain_rows, _site_track
 from sparrow.visualize.proteinvis import LinearTrack, Track
@@ -50,6 +52,7 @@ class _Look:
 # labelled with its name
 _PROBABILITY = (0.0, 1.0)
 _PLDDT_RANGE = (0.0, 100.0)
+_KAPPA_RANGE = (0.0, 1.0)
 _LOOKS: dict[str, _Look] = {
     "predictor.disorder": _Look("Disorder", _PROBABILITY),
     "predictor.binary_disorder": _Look("IDRs"),
@@ -97,7 +100,7 @@ _PROFILE_LABELS = {
 _REGION_LISTS = ("low_complexity_domains", "plaac_prion_like_domains")
 
 
-def _analysis_tracks(protein: Protein, request: _Request) -> list[Track]:
+def _analysis_tracks(protein: Protein, request: _Request, label: str) -> list[Track]:
     """Compute one of a protein's analyses and make the track that draws it.
 
     Parameters
@@ -106,6 +109,8 @@ def _analysis_tracks(protein: Protein, request: _Request) -> list[Track]:
         The protein, which computes the analysis and caches it.
     request : _Request
         The analysis and its arguments, checked.
+    label : str
+        The track's label.
 
     Returns
     -------
@@ -124,7 +129,6 @@ def _analysis_tracks(protein: Protein, request: _Request) -> list[Track]:
     if not request.is_property:
         result = result(**request.arguments)
 
-    label = _label(request)
     look = _LOOKS.get(request.name, _Look(request.name))
     arguments = request.every_argument
 
@@ -143,6 +147,11 @@ def _analysis_tracks(protein: Protein, request: _Request) -> list[Track]:
         return list(_domain_rows(label, [(int(start) + 1, int(end)) for _, start, end in result]))
 
     values = _per_residue(request, result, len(protein))
+    if request.name == "linear_sequence_profile" and arguments["mode"] == "kappa":
+        # a window without both charges has no kappa, and is given a value that stands
+        # for that; it is not a kappa, so it is left as a gap
+        values = np.where(values == KAPPA_UNDEFINED, np.nan, values)
+        return [LinearTrack(label, values, y_limits=_KAPPA_RANGE)]
     if not _is_mask(values):
         return [LinearTrack(label, values, y_limits=look.y_limits)]
     if look.ones_are_sites:
@@ -180,6 +189,58 @@ def _label(request: _Request) -> str:
         if residues:
             label = f"{label} ({residues})"
     return label
+
+
+def _named_arguments(request: _Request) -> dict[str, Any]:
+    """Every argument an analysis is computed with, by name.
+
+    Parameters
+    ----------
+    request : _Request
+        The analysis and its arguments.
+
+    Returns
+    -------
+    dict
+        The arguments, defaults included, with any the method takes as
+        ``**kwargs`` among them.
+    """
+    arguments = dict(request.every_argument)
+    arguments.update(arguments.pop("kwargs", {}))
+    return arguments
+
+
+def _labels(requests: Sequence[_Request]) -> list[str]:
+    """The label of each analysis's track, with whatever tells apart those that would have the same one.
+
+    Parameters
+    ----------
+    requests : sequence of _Request
+        The analyses and their arguments.
+
+    Returns
+    -------
+    list of str
+        The label :func:`_label` gives each. Where the same analysis is drawn
+        more than once under one label, the arguments that differ are written
+        on a line beneath it, such as ``(window_size=21)`` beneath ``NCPR``.
+    """
+    labels = [_label(request) for request in requests]
+    told_apart = []
+    for request, label in zip(requests, labels):
+        alike = [
+            _named_arguments(other)
+            for other, other_label in zip(requests, labels)
+            if (other.name, other_label) == (request.name, label)
+        ]
+        # compared as they are written, since an argument can be an array
+        differing = [
+            f"{name}={value}"
+            for name, value in _named_arguments(request).items()
+            if any(str(arguments.get(name)) != str(value) for arguments in alike)
+        ]
+        told_apart.append(f"{label}\n({', '.join(differing)})" if differing else label)
+    return told_apart
 
 
 def _per_residue(request: _Request, result: object, length: int) -> npt.NDArray[np.generic]:

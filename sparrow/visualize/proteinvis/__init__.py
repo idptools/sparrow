@@ -41,9 +41,9 @@ Positions count from 1, and a region from ``start`` to ``end`` includes both,
 so residue ``i`` spans ``i - 0.5`` to ``i + 0.5`` on the x-axis.
 
 Figures are drawn in Arial, falling back to matplotlib's own DejaVu Sans where
-Arial is not installed, with black lines and no grid. These settings apply only
-while :func:`plot_proteins` draws and :func:`save_figure` saves, so importing
-this module leaves matplotlib's settings as they were.
+Arial is not installed, with black lines and no grid, whatever your own
+matplotlib settings. The style applies only while :func:`plot_proteins` draws and
+:func:`save_figure` saves, so your settings are left as they were.
 """
 
 # The parts of a figure, each in a module of its own by what it does. Every
@@ -58,6 +58,8 @@ this module leaves matplotlib's settings as they were.
 # * _visual_protein - VisualProtein, a protein and its tracks
 # * _draw_tracks - drawing each kind of track on its axes, apart from the
 #   sequence
+# * _labels - fitting the labels of sites and domains, so none is cut off or
+#   written over another
 # * _sequence_layout - laying out and writing the sequence of a sequence track
 # * _figure - laying out and drawing the whole figure (plot_proteins), and
 #   saving it (save_figure)
