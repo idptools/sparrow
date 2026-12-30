@@ -25,6 +25,7 @@ from matplotlib.patches import Rectangle  # noqa: E402
 
 from sparrow import Protein  # noqa: E402
 from sparrow.sparrow_exceptions import SparrowException  # noqa: E402
+from sparrow.tests.parrot2_markers import runnable_here  # noqa: E402
 from sparrow.visualize import protein_visualizer  # noqa: E402
 from sparrow.visualize.protein_visualizer import ProteinVisualizer  # noqa: E402
 from sparrow.visualize.protein_visualizer import _analyses  # noqa: E402
@@ -129,7 +130,7 @@ def test_the_docs_list_every_analysis_sparrow_knows(protein):
 
 
 def test_every_analysis_sparrow_knows_can_be_drawn(protein):
-    names = [{name: ARGUMENTS.get(name)} for name in protein.visualize.available_analyses()]
+    names = [{name: ARGUMENTS.get(name)} for name in runnable_here(protein.visualize.available_analyses())]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         figure, axes = protein.visualize.show_protein(names)

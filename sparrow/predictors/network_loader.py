@@ -200,13 +200,14 @@ def _load_parrot2_network(saved_weights, device):
     # PARROT takes the device by type, and a CUDA device's index separately
     device = torch.device(device)
     gpu_id = device.index if device.type == "cuda" else None
-    predictor = Predictor(saved_weights, device=device.type, gpu_id=gpu_id)
+    # CI type-checks against PARROT 1, whose Predictor has neither these arguments nor a device
+    predictor = Predictor(saved_weights, device=device.type, gpu_id=gpu_id)  # ty: ignore[missing-argument, unknown-argument]
     meta = NetworkMeta(
         number_of_classes=predictor.n_classes,
         input_size=predictor.network.input_size,
         number_of_layers=predictor.num_layers,
         hidden_vector_size=predictor.hidden_vector_size,
-        device=predictor.device,
+        device=predictor.device,  # ty: ignore[unresolved-attribute]
         saved_by_parrot2=True,
         datatype=predictor.dtype,
     )

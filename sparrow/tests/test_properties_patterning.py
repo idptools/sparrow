@@ -293,9 +293,9 @@ def test_delta_of_a_sequence_shorter_than_the_window_is_nan():
 
 
 def test_patterning_percentile_ranks_blocky_above_mixed():
-    blocky, mixed = patterning.patterning_percentile(["Q" * 20 + "A" * 20, "QA" * 20], ["Q"], 5, 1000, 1)
-    assert blocky == pytest.approx(1.0)
-    assert mixed == pytest.approx(0.0, abs=0.01)
+    percentiles = patterning.patterning_percentile(["Q" * 20 + "A" * 20, "QA" * 20], ["Q"], 5, 1000, 1)
+    assert percentiles[0] == pytest.approx(1.0)
+    assert percentiles[1] == pytest.approx(0.0, abs=0.01)
 
 
 def test_patterning_percentile_is_reproducible_and_batch_independent():

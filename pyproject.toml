@@ -156,3 +156,16 @@ include = ["sparrow/tests/**"]
 [tool.ty.overrides.rules]
 invalid-argument-type = "ignore"
 unresolved-attribute = "ignore"
+
+# These tests use PARROT 2 and are skipped without it. CI type-checks against PARROT 1,
+# which is what sparrow requires, and which has none of what they import from it.
+[[tool.ty.overrides]]
+include = [
+    "sparrow/tests/test_predictor_plddt2.py",
+    "sparrow/tests/test_predictors_parrot2.py",
+]
+
+[tool.ty.overrides.rules]
+missing-argument = "ignore"
+unknown-argument = "ignore"
+unresolved-import = "ignore"
